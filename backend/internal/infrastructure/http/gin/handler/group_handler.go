@@ -3,6 +3,7 @@ package handler
 import (
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lingualink/backend/internal/application/usecase"
@@ -60,6 +61,58 @@ func DiscoverGroupsHandler(svc *Services) gin.HandlerFunc {
 		}
 
 		groups, err := svc.GroupUC.DiscoverGroups(c.Request.Context(), userID, langCode, limit, offset)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"groups": groups})
+	}
+}
+
+// SearchGroupsHandler searches groups by name, handle, or description
+func SearchGroupsHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		_, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		query := c.Query("q")
+		if query == "" {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Search query is required"})
+			return
+		}
+
+		limit := 20
+		offset := 0
+		if l, err := strconv.Atoi(c.Query("limit")); err == nil && l > 0 && l <= 100 {
+			limit = l
+		}
+		if o, err := strconv.Atoi(c.Query("offset")); err == nil && o >= 0 {
+			offset = o
+		}
+
+		// Check if searching by handle (starts with @)
+		if strings.HasPrefix(query, "@") {
+			handle := strings.TrimPrefix(query, "@")
+			group, err := svc.Repos.Groups.GetByHandle(c.Request.Context(), strings.ToLower(handle))
+			if err != nil || group == nil {
+				c.JSON(http.StatusOK, gin.H{"groups": []interface{}{}})
+				return
+			}
+			// Only return public groups or groups user is member of
+			if group.IsPublic {
+				c.JSON(http.StatusOK, gin.H{"groups": []interface{}{group}})
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"groups": []interface{}{}})
+			return
+		}
+
+		// Search by name/description
+		groups, err := svc.Repos.Groups.SearchGroups(c.Request.Context(), query, limit, offset)
 		if err != nil {
 			handleGroupError(c, err)
 			return
@@ -376,32 +429,272 @@ func UpdateMemberRoleHandler(svc *Services) gin.HandlerFunc {
 // Poll handlers
 func CreatePollHandler(svc *Services) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusCreated, gin.H{"message": "Poll created - TODO"})
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		groupID, err := primitive.ObjectIDFromHex(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid group ID"})
+			return
+		}
+
+		var input usecase.CreatePollInput
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		poll, err := svc.GroupUC.CreatePoll(c.Request.Context(), userID, groupID, input)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusCreated, gin.H{"poll": poll})
+	}
+}
+
+func GetPollsHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		groupID, err := primitive.ObjectIDFromHex(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid group ID"})
+			return
+		}
+
+		limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+
+		polls, err := svc.GroupUC.GetPolls(c.Request.Context(), userID, groupID, limit, offset)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"polls": polls})
+	}
+}
+
+func GetPollHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		pollID, err := primitive.ObjectIDFromHex(c.Param("pollId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid poll ID"})
+			return
+		}
+
+		poll, err := svc.GroupUC.GetPoll(c.Request.Context(), userID, pollID)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"poll": poll})
 	}
 }
 
 func VotePollHandler(svc *Services) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"message": "Vote recorded - TODO"})
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		pollID, err := primitive.ObjectIDFromHex(c.Param("pollId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid poll ID"})
+			return
+		}
+
+		var body struct {
+			OptionIndices []int `json:"option_indices" binding:"required"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Option indices required"})
+			return
+		}
+
+		if err := svc.GroupUC.VotePoll(c.Request.Context(), userID, pollID, body.OptionIndices); err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Vote recorded"})
 	}
 }
 
 func ClosePollHandler(svc *Services) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"message": "Poll closed - TODO"})
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		pollID, err := primitive.ObjectIDFromHex(c.Param("pollId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid poll ID"})
+			return
+		}
+
+		if err := svc.GroupUC.ClosePoll(c.Request.Context(), userID, pollID); err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Poll closed"})
 	}
 }
 
 // Event handlers
 func CreateEventHandler(svc *Services) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusCreated, gin.H{"message": "Event created - TODO"})
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		groupID, err := primitive.ObjectIDFromHex(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid group ID"})
+			return
+		}
+
+		var input usecase.CreateEventInput
+		if err := c.ShouldBindJSON(&input); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+
+		event, err := svc.GroupUC.CreateEvent(c.Request.Context(), userID, groupID, input)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusCreated, gin.H{"event": event})
+	}
+}
+
+func GetEventsHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		groupID, err := primitive.ObjectIDFromHex(c.Param("id"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid group ID"})
+			return
+		}
+
+		limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+		offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+
+		events, err := svc.GroupUC.GetEvents(c.Request.Context(), userID, groupID, limit, offset)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"events": events})
+	}
+}
+
+func GetEventHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		eventID, err := primitive.ObjectIDFromHex(c.Param("eventId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid event ID"})
+			return
+		}
+
+		event, err := svc.GroupUC.GetEvent(c.Request.Context(), userID, eventID)
+		if err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"event": event})
 	}
 }
 
 func RSVPEventHandler(svc *Services) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		c.JSON(http.StatusOK, gin.H{"message": "RSVP recorded - TODO"})
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		eventID, err := primitive.ObjectIDFromHex(c.Param("eventId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid event ID"})
+			return
+		}
+
+		var body struct {
+			Status string `json:"status" binding:"required,oneof=going maybe not_going"`
+		}
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Status must be going, maybe, or not_going"})
+			return
+		}
+
+		if err := svc.GroupUC.RSVPEvent(c.Request.Context(), userID, eventID, entity.RSVPStatus(body.Status)); err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "RSVP recorded"})
+	}
+}
+
+func DeleteEventHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		eventID, err := primitive.ObjectIDFromHex(c.Param("eventId"))
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid event ID"})
+			return
+		}
+
+		if err := svc.GroupUC.DeleteEvent(c.Request.Context(), userID, eventID); err != nil {
+			handleGroupError(c, err)
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Event deleted"})
 	}
 }
 

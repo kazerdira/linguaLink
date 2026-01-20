@@ -102,10 +102,12 @@ class GroupCard extends StatelessWidget {
                   ),
                 const SizedBox(height: 10),
 
-                // Tags row
-                Row(
+                // Tags row - using Wrap to prevent overflow
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
-                    if (languageCode.isNotEmpty) ...[
+                    if (languageCode.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 4),
@@ -139,10 +141,8 @@ class GroupCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                    ],
                     // Category badge
-                    if (group.category.isNotEmpty) ...[
+                    if (group.category.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 8, vertical: 4),
@@ -161,9 +161,8 @@ class GroupCard extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                    ],
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.people_outline_rounded,

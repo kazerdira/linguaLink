@@ -1,6 +1,8 @@
 package entity
 
 import (
+	"crypto/rand"
+	"math/big"
 	"time"
 
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -43,6 +45,7 @@ const (
 type Group struct {
 	ID                primitive.ObjectID `bson:"_id,omitempty" json:"id"`
 	Name              string             `bson:"name" json:"name"`
+	Handle            string             `bson:"handle" json:"handle"` // Unique identifier like @mySpanishGrammar (immutable after creation)
 	Description       string             `bson:"description" json:"description"`
 	AvatarURL         string             `bson:"avatar_url" json:"avatar_url"`
 	ProfilePictureURL string             `bson:"profile_picture_url" json:"profile_picture_url"` // Alias for AvatarURL
@@ -306,13 +309,18 @@ func (gm *GroupMember) Unban() {
 }
 
 // GenerateInviteCode generates a random invite code for the group
-func (g *Group) GenerateInviteCode() {
-	// Generate a random 6-character code
-	const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+func (g *Group) GenerateInviteCode() error {
+	// Charset without confusing characters (0,O,1,I removed)
+	const charset = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 	code := make([]byte, 6)
 	for i := range code {
-		code[i] = charset[time.Now().UnixNano()%int64(len(charset))]
+		num, err := rand.Int(rand.Reader, big.NewInt(int64(len(charset))))
+		if err != nil {
+			return err
+		}
+		code[i] = charset[num.Int64()]
 	}
 	codeStr := string(code)
 	g.InviteCode = &codeStr
+	return nil
 }

@@ -100,6 +100,21 @@ func (mr *MockGroupRepositoryMockRecorder) GetByID(ctx, id any) *gomock.Call {
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByID", reflect.TypeOf((*MockGroupRepository)(nil).GetByID), ctx, id)
 }
 
+// GetByHandle mocks base method.
+func (m *MockGroupRepository) GetByHandle(ctx context.Context, handle string) (*entity.Group, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetByHandle", ctx, handle)
+	ret0, _ := ret[0].(*entity.Group)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetByHandle indicates an expected call of GetByHandle.
+func (mr *MockGroupRepositoryMockRecorder) GetByHandle(ctx, handle any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetByHandle", reflect.TypeOf((*MockGroupRepository)(nil).GetByHandle), ctx, handle)
+}
+
 // GetByInviteCode mocks base method.
 func (m *MockGroupRepository) GetByInviteCode(ctx context.Context, code string) (*entity.Group, error) {
 	m.ctrl.T.Helper()

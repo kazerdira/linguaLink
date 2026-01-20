@@ -16,6 +16,8 @@ const (
 	MessageTypeVideo  MessageType = "video"
 	MessageTypeFile   MessageType = "file"
 	MessageTypeSystem MessageType = "system"
+	MessageTypePoll   MessageType = "poll"
+	MessageTypeEvent  MessageType = "event"
 )
 
 // MessageStatus represents the delivery status of a message
@@ -47,6 +49,9 @@ type Message struct {
 	DeletedAt   *time.Time           `bson:"deleted_at,omitempty" json:"deleted_at,omitempty"`
 	HiddenFor   []primitive.ObjectID `bson:"hidden_for,omitempty" json:"hidden_for,omitempty"`
 	IsForwarded bool                 `bson:"is_forwarded" json:"is_forwarded"`
+	IsPinned    bool                 `bson:"is_pinned" json:"is_pinned"`
+	PinnedAt    *time.Time           `bson:"pinned_at,omitempty" json:"pinned_at,omitempty"`
+	PinnedBy    *primitive.ObjectID  `bson:"pinned_by,omitempty" json:"pinned_by,omitempty"`
 	CreatedAt   time.Time            `bson:"created_at" json:"created_at"`
 	UpdatedAt   time.Time            `bson:"updated_at" json:"updated_at"`
 }
@@ -68,6 +73,12 @@ type MessageMetadata struct {
 
 	// For system messages
 	SystemType string `bson:"system_type,omitempty" json:"system_type,omitempty"`
+
+	// For poll messages
+	PollID string `bson:"poll_id,omitempty" json:"poll_id,omitempty"`
+
+	// For event messages
+	EventID string `bson:"event_id,omitempty" json:"event_id,omitempty"`
 }
 
 // Dimension represents width and height for images/videos

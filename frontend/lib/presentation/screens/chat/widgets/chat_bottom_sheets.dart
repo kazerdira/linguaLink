@@ -1,12 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../domain/entities/message.dart';
-import '../../../bloc/auth/auth_bloc.dart';
 
-/// Shows the message options bottom sheet (reply, copy, edit, delete, reactions)
+/// Shows the message options bottom sheet (reply, copy, edit, delete, pin, reactions)
 void showMessageOptionsSheet({
   required BuildContext context,
   required Message message,
@@ -17,6 +15,9 @@ void showMessageOptionsSheet({
   required VoidCallback onEdit,
   required VoidCallback onDelete,
   required void Function(String emoji) onReaction,
+  VoidCallback? onPin,
+  bool isGroupChat = false,
+  bool isGroupAdmin = false,
 }) {
   showModalBottomSheet(
     context: context,
@@ -26,6 +27,8 @@ void showMessageOptionsSheet({
       message: message,
       isMe: isMe,
       currentUserId: currentUserId,
+      isGroupChat: isGroupChat,
+      isGroupAdmin: isGroupAdmin,
       onReply: () {
         FocusScope.of(ctx).unfocus();
         Navigator.pop(ctx);
@@ -54,6 +57,13 @@ void showMessageOptionsSheet({
         Navigator.pop(ctx);
         onDelete();
       },
+      onPin: onPin != null
+          ? () {
+              FocusScope.of(ctx).unfocus();
+              Navigator.pop(ctx);
+              onPin();
+            }
+          : null,
       onReaction: (emoji) {
         FocusScope.of(ctx).unfocus();
         Navigator.pop(ctx);
@@ -67,20 +77,26 @@ class _MessageOptionsSheet extends StatelessWidget {
   final Message message;
   final bool isMe;
   final String currentUserId;
+  final bool isGroupChat;
+  final bool isGroupAdmin;
   final VoidCallback onReply;
   final VoidCallback onCopy;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onPin;
   final void Function(String emoji) onReaction;
 
   const _MessageOptionsSheet({
     required this.message,
     required this.isMe,
     required this.currentUserId,
+    this.isGroupChat = false,
+    this.isGroupAdmin = false,
     required this.onReply,
     required this.onCopy,
     required this.onEdit,
     required this.onDelete,
+    this.onPin,
     required this.onReaction,
   });
 
@@ -148,6 +164,15 @@ class _MessageOptionsSheet extends StatelessWidget {
                           icon: Icons.edit_rounded,
                           label: 'Edit',
                           onTap: onEdit,
+                        ),
+                      // Pin/Unpin option for group admins
+                      if (isGroupChat && isGroupAdmin && onPin != null)
+                        _ActionIcon(
+                          icon: message.isPinned
+                              ? Icons.push_pin_rounded
+                              : Icons.push_pin_outlined,
+                          label: message.isPinned ? 'Unpin' : 'Pin',
+                          onTap: onPin!,
                         ),
                       if (isMe)
                         _ActionIcon(

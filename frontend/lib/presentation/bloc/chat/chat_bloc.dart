@@ -57,6 +57,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     on<ChatMessageDeletedRemote>(_onChatMessageDeletedRemote);
     on<ChatMessageStatusChanged>(_onChatMessageStatusChanged);
 
+    // Pinned message events
+    on<PinMessage>(_onPinMessage);
+    on<UnpinMessage>(_onUnpinMessage);
+    on<LoadPinnedMessages>(_onLoadPinnedMessages);
+
     // Typing events
     on<ChatTypingSent>(_onChatTypingSent);
     on<ChatTypingReceived>(_onChatTypingReceived);
@@ -933,6 +938,91 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     }).toList();
 
     emit(state.copyWith(messages: updatedMessages));
+  }
+
+  // ============================================================================
+  // Pinned Message Handlers
+  // ============================================================================
+
+  Future<void> _onPinMessage(
+    PinMessage event,
+    Emitter<ChatState> emit,
+  ) async {
+    try {
+      emit(state.copyWith(isPerformingAction: true));
+
+      await _chatRepository.pinMessage(event.chatId, event.messageId);
+
+      // Update the message in the list to show as pinned
+      final updatedMessages = state.messages.map((m) {
+        if (m.id == event.messageId) {
+          return m.copyWith(isPinned: true, pinnedAt: DateTime.now());
+        }
+        return m;
+      }).toList();
+
+      // Reload pinned messages
+      final pinnedMessages =
+          await _chatRepository.getPinnedMessages(event.chatId);
+
+      emit(state.copyWith(
+        isPerformingAction: false,
+        messages: updatedMessages,
+        pinnedMessages: pinnedMessages,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        isPerformingAction: false,
+        errorMessage: 'Failed to pin message: $e',
+      ));
+    }
+  }
+
+  Future<void> _onUnpinMessage(
+    UnpinMessage event,
+    Emitter<ChatState> emit,
+  ) async {
+    try {
+      emit(state.copyWith(isPerformingAction: true));
+
+      await _chatRepository.unpinMessage(event.chatId, event.messageId);
+
+      // Update the message in the list to show as unpinned
+      final updatedMessages = state.messages.map((m) {
+        if (m.id == event.messageId) {
+          return m.copyWith(isPinned: false);
+        }
+        return m;
+      }).toList();
+
+      // Update pinned messages list
+      final pinnedMessages =
+          state.pinnedMessages.where((m) => m.id != event.messageId).toList();
+
+      emit(state.copyWith(
+        isPerformingAction: false,
+        messages: updatedMessages,
+        pinnedMessages: pinnedMessages,
+      ));
+    } catch (e) {
+      emit(state.copyWith(
+        isPerformingAction: false,
+        errorMessage: 'Failed to unpin message: $e',
+      ));
+    }
+  }
+
+  Future<void> _onLoadPinnedMessages(
+    LoadPinnedMessages event,
+    Emitter<ChatState> emit,
+  ) async {
+    try {
+      final pinnedMessages =
+          await _chatRepository.getPinnedMessages(event.chatId);
+      emit(state.copyWith(pinnedMessages: pinnedMessages));
+    } catch (e) {
+      // Silently fail - pinned messages are not critical
+    }
   }
 
   // ============================================================================

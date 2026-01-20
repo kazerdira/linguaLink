@@ -161,17 +161,17 @@ func (mr *MockChatRepositoryMockRecorder) Update(ctx, chat any) *gomock.Call {
 }
 
 // UpdateLastMessage mocks base method.
-func (m *MockChatRepository) UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, isEdited bool) error {
+func (m *MockChatRepository) UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, msgType entity.MessageType, pollID, eventID *primitive.ObjectID, isEdited bool) error {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdateLastMessage", ctx, chatID, messageID, preview, isEdited)
+	ret := m.ctrl.Call(m, "UpdateLastMessage", ctx, chatID, messageID, preview, msgType, pollID, eventID, isEdited)
 	ret0, _ := ret[0].(error)
 	return ret0
 }
 
 // UpdateLastMessage indicates an expected call of UpdateLastMessage.
-func (mr *MockChatRepositoryMockRecorder) UpdateLastMessage(ctx, chatID, messageID, preview, isEdited any) *gomock.Call {
+func (mr *MockChatRepositoryMockRecorder) UpdateLastMessage(ctx, chatID, messageID, preview, msgType, pollID, eventID, isEdited any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateLastMessage", reflect.TypeOf((*MockChatRepository)(nil).UpdateLastMessage), ctx, chatID, messageID, preview, isEdited)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateLastMessage", reflect.TypeOf((*MockChatRepository)(nil).UpdateLastMessage), ctx, chatID, messageID, preview, msgType, pollID, eventID, isEdited)
 }
 
 // AddParticipant mocks base method.

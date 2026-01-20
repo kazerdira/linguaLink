@@ -702,6 +702,37 @@ class ChatRepository implements IChatRepository {
   }
 
   // ========================
+  // Pinned Message Operations
+  // ========================
+
+  @override
+  Future<List<Message>> getPinnedMessages(String chatId) async {
+    try {
+      return await _apiClient.getPinnedMessages(chatId);
+    } catch (e) {
+      throw Exception('Failed to get pinned messages: $e');
+    }
+  }
+
+  @override
+  Future<void> pinMessage(String chatId, String messageId) async {
+    try {
+      await _apiClient.pinMessage(chatId: chatId, messageId: messageId);
+    } catch (e) {
+      throw Exception('Failed to pin message: $e');
+    }
+  }
+
+  @override
+  Future<void> unpinMessage(String chatId, String messageId) async {
+    try {
+      await _apiClient.unpinMessage(chatId: chatId, messageId: messageId);
+    } catch (e) {
+      throw Exception('Failed to unpin message: $e');
+    }
+  }
+
+  // ========================
   // Real-time Operations
   // ========================
 

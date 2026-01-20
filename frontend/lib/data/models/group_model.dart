@@ -5,6 +5,7 @@ class GroupModel extends Group {
   GroupModel({
     required super.id,
     required super.name,
+    super.handle,
     required super.languageCode,
     required super.category,
     super.description,
@@ -28,6 +29,7 @@ class GroupModel extends Group {
     return GroupModel(
       id: json['id'] as String,
       name: json['name'] as String,
+      handle: json['handle'] as String?,
       languageCode: json['language_code'] as String? ?? 'en',
       category: json['category'] as String? ?? 'general',
       description: json['description'] as String?,
@@ -38,7 +40,7 @@ class GroupModel extends Group {
       maxMembers: json['max_members'] as int?,
       memberCount: json['member_count'] as int? ?? 0,
       creatorId: json['creator_id'] as String,
-      imageUrl: json['image_url'] as String?,
+      imageUrl: (json['image_url'] ?? json['avatar_url']) as String?,
       chatId: json['chat_id'] as String?,
       inviteCode: json['invite_code'] as String?,
       createdAt: json['created_at'] != null
@@ -58,6 +60,7 @@ class GroupModel extends Group {
     return {
       'id': id,
       'name': name,
+      'handle': handle,
       'language_code': languageCode,
       'category': category,
       'description': description,

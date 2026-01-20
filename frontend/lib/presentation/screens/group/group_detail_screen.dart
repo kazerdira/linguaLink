@@ -8,6 +8,9 @@ import '../../../core/utils/language_utils.dart';
 import '../../../domain/entities/group.dart';
 import '../../bloc/group/bloc.dart';
 import '../chat/chat_screen.dart';
+import 'edit_group_screen.dart';
+import 'group_polls_screen.dart';
+import 'group_events_screen.dart';
 
 /// Group Detail Screen - Shows group info, members, and provides access to chat
 class GroupDetailScreen extends StatefulWidget {
@@ -40,11 +43,21 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   void _openGroupChat(Group group) {
     if (group.chatId != null) {
+      // Check if current user is admin (creator, admin, or moderator)
+      final isAdmin = group.userRole != null &&
+          (group.userRole == GroupRole.creator ||
+              group.userRole == GroupRole.admin ||
+              group.userRole == GroupRole.moderator);
+
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (context) => ChatScreen(
             chatId: group.chatId,
             userName: group.name,
+            userAvatar: group.imageUrl ?? '',
+            isGroupChat: true,
+            groupId: group.id,
+            isGroupAdmin: isAdmin,
           ),
         ),
       );
@@ -96,6 +109,20 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         ],
       ),
     );
+  }
+
+  void _editGroup(Group group) async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EditGroupScreen(group: group),
+      ),
+    );
+
+    // Refresh group details if changes were made
+    if (result == true) {
+      context.read<GroupBloc>().add(LoadGroupDetails(widget.groupId));
+    }
   }
 
   @override
@@ -269,30 +296,43 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           ),
           const Spacer(),
           if (group != null) ...[
-            // Chat button
-            if (group.chatId != null)
-              IconButton(
-                onPressed: () => _openGroupChat(group),
-                icon: Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    gradient: AppColors.primaryGradient,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primary.withOpacity(0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(
-                    Icons.chat_bubble_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
+            // Debug: Log chatId
+            Builder(builder: (context) {
+              debugPrint(
+                  '💬 GroupDetailScreen: group.id=${group.id}, chatId=${group.chatId}');
+              return const SizedBox.shrink();
+            }),
+            // Chat button - always show, handle missing chatId in _openGroupChat
+            IconButton(
+              onPressed: () => _openGroupChat(group),
+              icon: Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  gradient:
+                      group.chatId != null ? AppColors.primaryGradient : null,
+                  color: group.chatId == null
+                      ? Colors.white.withOpacity(0.1)
+                      : null,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: group.chatId != null
+                      ? [
+                          BoxShadow(
+                            color: AppColors.primary.withOpacity(0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Icon(
+                  Icons.chat_bubble_rounded,
+                  color: group.chatId != null
+                      ? Colors.white
+                      : Colors.white.withOpacity(0.5),
+                  size: 20,
                 ),
               ),
+            ),
             // Settings/Menu
             PopupMenuButton<String>(
               icon: Container(
@@ -314,9 +354,27 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               onSelected: (value) {
                 if (value == 'leave') {
                   _leaveGroup(group.id);
+                } else if (value == 'edit') {
+                  _editGroup(group);
                 }
               },
               itemBuilder: (context) => [
+                // Show edit option for admins and creators
+                if (group.userRole == GroupRole.admin ||
+                    group.userRole == GroupRole.creator)
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_rounded, color: Colors.white70),
+                        SizedBox(width: 12),
+                        Text(
+                          'Edit Group',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
+                  ),
                 PopupMenuItem(
                   value: 'leave',
                   child: Row(
@@ -557,7 +615,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   Widget _buildInfoTab(Group group) {
     final canSeeInviteCode = group.userRole?.canManageMembers ?? false;
-    
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -587,7 +645,11 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
             _buildInfoRow(Icons.calendar_today_rounded, 'Created',
                 _formatDate(group.createdAt)),
           ]),
-          
+
+          // Group Activities Section
+          const SizedBox(height: 20),
+          _buildGroupActivitiesSection(group),
+
           // Invite Code Section (for admins/mods)
           if (canSeeInviteCode && group.inviteCode != null) ...[
             const SizedBox(height: 20),
@@ -709,6 +771,97 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
           Icons.copy_rounded,
           color: AppColors.primary,
           size: 20,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupActivitiesSection(Group group) {
+    final canCreate = group.userRole != null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Group Activities',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildActivityButton(
+                icon: Icons.poll_rounded,
+                label: 'Polls',
+                color: AppColors.primary,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => GroupPollsScreen(
+                      groupId: group.id,
+                      groupName: group.name,
+                      canCreatePoll: canCreate,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildActivityButton(
+                icon: Icons.event_rounded,
+                label: 'Events',
+                color: AppColors.accent,
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => GroupEventsScreen(
+                      groupId: group.id,
+                      groupName: group.name,
+                      canCreateEvent: canCreate,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 32),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -849,10 +1002,12 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
         currentUserRole == GroupRole.admin ||
         currentUserRole == GroupRole.moderator;
     final isCurrentUser = member.user.id == _getCurrentUserId();
-    final canManageThisMember = canManage && !isCurrentUser && 
+    final canManageThisMember = canManage &&
+        !isCurrentUser &&
         member.role != GroupRole.creator &&
-        (currentUserRole == GroupRole.creator || 
-         (currentUserRole == GroupRole.admin && member.role != GroupRole.admin));
+        (currentUserRole == GroupRole.creator ||
+            (currentUserRole == GroupRole.admin &&
+                member.role != GroupRole.admin));
 
     return GestureDetector(
       onLongPress: canManageThisMember && group != null
@@ -877,7 +1032,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                   : null,
               child: member.user.profilePictureUrl.isEmpty
                   ? Text(
-                      member.user.username.isNotEmpty 
+                      member.user.username.isNotEmpty
                           ? member.user.username[0].toUpperCase()
                           : '?',
                       style: TextStyle(
@@ -932,7 +1087,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
             // Role badge
             _buildMemberRoleBadge(member.role),
-            
+
             // Actions menu for admins
             if (canManageThisMember && group != null) ...[
               const SizedBox(width: 8),
@@ -987,7 +1142,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               ),
             ),
             const SizedBox(height: 20),
-            
+
             // Member info header
             Row(
               children: [
@@ -999,7 +1154,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
                       : null,
                   child: member.user.profilePictureUrl.isEmpty
                       ? Text(
-                          member.user.username.isNotEmpty 
+                          member.user.username.isNotEmpty
                               ? member.user.username[0].toUpperCase()
                               : '?',
                           style: TextStyle(
@@ -1029,7 +1184,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               ],
             ),
             const SizedBox(height: 24),
-            
+
             // Change Role option
             _buildActionItem(
               icon: Icons.admin_panel_settings_rounded,
@@ -1041,7 +1196,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               },
             ),
             const SizedBox(height: 12),
-            
+
             // Kick member option
             _buildActionItem(
               icon: Icons.person_remove_rounded,
@@ -1096,7 +1251,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   void _showChangeRoleDialog(GroupMember member, Group group) {
     final currentUserRole = group.userRole;
-    
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -1116,7 +1271,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
               style: TextStyle(color: Colors.white.withOpacity(0.7)),
             ),
             const SizedBox(height: 20),
-            
+
             // Role options
             if (currentUserRole == GroupRole.creator)
               _buildRoleOption(
@@ -1160,7 +1315,7 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
   }) {
     final isSelected = role == currentRole;
     Color roleColor;
-    
+
     switch (role) {
       case GroupRole.admin:
         roleColor = AppColors.primary;
@@ -1225,18 +1380,19 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   void _changeRole(GroupMember member, Group group, GroupRole newRole) {
     context.read<GroupBloc>().add(UpdateMemberRole(
-      groupId: group.id,
-      userId: member.user.id,
-      role: newRole.name,
-    ));
-    
+          groupId: group.id,
+          userId: member.user.id,
+          role: newRole.name,
+        ));
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Changed ${member.user.username}\'s role to ${newRole.name}'),
+        content:
+            Text('Changed ${member.user.username}\'s role to ${newRole.name}'),
         backgroundColor: AppColors.success,
       ),
     );
-    
+
     // Refresh members list
     Future.delayed(const Duration(milliseconds: 500), () {
       context.read<GroupBloc>().add(LoadGroupMembers(groupId: group.id));
@@ -1284,17 +1440,18 @@ class _GroupDetailScreenState extends State<GroupDetailScreen>
 
   void _kickMember(GroupMember member, Group group) {
     context.read<GroupBloc>().add(RemoveGroupMember(
-      groupId: group.id,
-      userId: member.user.id,
-    ));
-    
+          groupId: group.id,
+          userId: member.user.id,
+        ));
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${member.user.username} has been removed from the group'),
+        content:
+            Text('${member.user.username} has been removed from the group'),
         backgroundColor: AppColors.success,
       ),
     );
-    
+
     // Refresh members list
     Future.delayed(const Duration(milliseconds: 500), () {
       context.read<GroupBloc>().add(LoadGroupMembers(groupId: group.id));

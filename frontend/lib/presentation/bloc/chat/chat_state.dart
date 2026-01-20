@@ -9,6 +9,7 @@ class ChatState extends Equatable {
   final List<Chat> chats;
   final Chat? currentChat;
   final List<Message> messages;
+  final List<Message> pinnedMessages;
   final bool hasMoreMessages;
   final bool isLoadingMoreMessages;
   final bool isSending;
@@ -23,6 +24,7 @@ class ChatState extends Equatable {
     this.chats = const [],
     this.currentChat,
     this.messages = const [],
+    this.pinnedMessages = const [],
     this.hasMoreMessages = true,
     this.isLoadingMoreMessages = false,
     this.isSending = false,
@@ -36,6 +38,7 @@ class ChatState extends Equatable {
     List<Chat>? chats,
     Chat? currentChat,
     List<Message>? messages,
+    List<Message>? pinnedMessages,
     bool? hasMoreMessages,
     bool? isLoadingMoreMessages,
     bool? isSending,
@@ -48,6 +51,7 @@ class ChatState extends Equatable {
       chats: chats ?? this.chats,
       currentChat: currentChat ?? this.currentChat,
       messages: messages ?? this.messages,
+      pinnedMessages: pinnedMessages ?? this.pinnedMessages,
       hasMoreMessages: hasMoreMessages ?? this.hasMoreMessages,
       isLoadingMoreMessages:
           isLoadingMoreMessages ?? this.isLoadingMoreMessages,
@@ -70,6 +74,7 @@ class ChatState extends Equatable {
         chats,
         currentChat,
         messages,
+        pinnedMessages,
         hasMoreMessages,
         isLoadingMoreMessages,
         isSending,

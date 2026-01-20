@@ -192,7 +192,8 @@ func SendMessageHandler(svc *Services) gin.HandlerFunc {
 
 		message, err := svc.ChatUC.SendMessage(c.Request.Context(), userID, chatID, input)
 		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to send message"})
+			println("❌ SendMessage error:", err.Error())
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 			return
 		}
 
@@ -460,6 +461,106 @@ func RemoveReactionHandler(svc *Services) gin.HandlerFunc {
 		}
 
 		c.JSON(http.StatusOK, gin.H{"message": "Reaction removed"})
+	}
+}
+
+// PinMessageHandler pins a message in a chat
+func PinMessageHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		chatIDStr := c.Param("id")
+		chatID, err := primitive.ObjectIDFromHex(chatIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid chat ID"})
+			return
+		}
+
+		messageIDStr := c.Param("message_id")
+		messageID, err := primitive.ObjectIDFromHex(messageIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid message ID"})
+			return
+		}
+
+		if err := svc.ChatUC.PinMessage(c.Request.Context(), userID, chatID, messageID); err != nil {
+			status := http.StatusInternalServerError
+			if err.Error() == "Only admins can pin messages" {
+				status = http.StatusForbidden
+			} else if err.Error() == "Maximum pinned messages limit reached" {
+				status = http.StatusBadRequest
+			}
+			c.JSON(status, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Message pinned"})
+	}
+}
+
+// UnpinMessageHandler unpins a message in a chat
+func UnpinMessageHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		chatIDStr := c.Param("id")
+		chatID, err := primitive.ObjectIDFromHex(chatIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid chat ID"})
+			return
+		}
+
+		messageIDStr := c.Param("message_id")
+		messageID, err := primitive.ObjectIDFromHex(messageIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid message ID"})
+			return
+		}
+
+		if err := svc.ChatUC.UnpinMessage(c.Request.Context(), userID, chatID, messageID); err != nil {
+			status := http.StatusInternalServerError
+			if err.Error() == "Only admins can unpin messages" {
+				status = http.StatusForbidden
+			}
+			c.JSON(status, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"message": "Message unpinned"})
+	}
+}
+
+// GetPinnedMessagesHandler returns all pinned messages in a chat
+func GetPinnedMessagesHandler(svc *Services) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		userID, ok := middleware.GetUserID(c)
+		if !ok {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "Unauthorized"})
+			return
+		}
+
+		chatIDStr := c.Param("id")
+		chatID, err := primitive.ObjectIDFromHex(chatIDStr)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid chat ID"})
+			return
+		}
+
+		messages, err := svc.ChatUC.GetPinnedMessages(c.Request.Context(), userID, chatID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+
+		c.JSON(http.StatusOK, gin.H{"messages": messages})
 	}
 }
 

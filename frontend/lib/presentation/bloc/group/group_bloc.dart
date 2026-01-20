@@ -119,6 +119,7 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
 
       final group = await _repository.createGroup(
         name: event.name,
+        handle: event.handle,
         languageCode: event.languageCode,
         category: event.category,
         description: event.description,
@@ -208,8 +209,8 @@ class GroupBloc extends Bloc<GroupEvent, GroupState> {
       emit(GroupLoading());
       final result = await _repository.joinGroupByCode(event.inviteCode);
       emit(GroupJoinedByCode(
-        groupId: result['groupId'] as String,
-        groupName: result['groupName'] as String,
+        groupId: result['group_id'] as String,
+        groupName: result['name'] as String,
       ));
     } catch (e) {
       emit(GroupError(e.toString()));

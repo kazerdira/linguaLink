@@ -29,6 +29,9 @@ class Chat extends Equatable {
   final String? avatarUrl;
   final String? lastMessage;
   final DateTime? lastMessageAt;
+  final String? lastMessageType; // Message type (text, poll, event, etc.)
+  final String? lastMessagePollId; // Poll ID if last message is a poll
+  final String? lastMessageEventId; // Event ID if last message is an event
   final bool lastMessageIsEdited;
   final int unreadCount;
   final bool isMuted;
@@ -38,6 +41,7 @@ class Chat extends Equatable {
   final DateTime? createdAt;
   final bool isBlocked; // True if either user has blocked the other
   final bool blockedByMe; // True if current user blocked the other user
+  final String? groupId; // Group ID for group chats
 
   const Chat({
     required this.id,
@@ -46,6 +50,9 @@ class Chat extends Equatable {
     this.avatarUrl,
     this.lastMessage,
     this.lastMessageAt,
+    this.lastMessageType,
+    this.lastMessagePollId,
+    this.lastMessageEventId,
     this.lastMessageIsEdited = false,
     this.unreadCount = 0,
     this.isMuted = false,
@@ -55,6 +62,7 @@ class Chat extends Equatable {
     this.createdAt,
     this.isBlocked = false,
     this.blockedByMe = false,
+    this.groupId,
   });
 
   Chat copyWith({
@@ -64,6 +72,9 @@ class Chat extends Equatable {
     String? avatarUrl,
     String? lastMessage,
     DateTime? lastMessageAt,
+    String? lastMessageType,
+    String? lastMessagePollId,
+    String? lastMessageEventId,
     bool? lastMessageIsEdited,
     int? unreadCount,
     bool? isMuted,
@@ -73,6 +84,7 @@ class Chat extends Equatable {
     DateTime? createdAt,
     bool? isBlocked,
     bool? blockedByMe,
+    String? groupId,
   }) {
     return Chat(
       id: id ?? this.id,
@@ -81,6 +93,9 @@ class Chat extends Equatable {
       avatarUrl: avatarUrl ?? this.avatarUrl,
       lastMessage: lastMessage ?? this.lastMessage,
       lastMessageAt: lastMessageAt ?? this.lastMessageAt,
+      lastMessageType: lastMessageType ?? this.lastMessageType,
+      lastMessagePollId: lastMessagePollId ?? this.lastMessagePollId,
+      lastMessageEventId: lastMessageEventId ?? this.lastMessageEventId,
       lastMessageIsEdited: lastMessageIsEdited ?? this.lastMessageIsEdited,
       unreadCount: unreadCount ?? this.unreadCount,
       isMuted: isMuted ?? this.isMuted,
@@ -90,11 +105,16 @@ class Chat extends Equatable {
       createdAt: createdAt ?? this.createdAt,
       isBlocked: isBlocked ?? this.isBlocked,
       blockedByMe: blockedByMe ?? this.blockedByMe,
+      groupId: groupId ?? this.groupId,
     );
   }
 
   /// Display name for the chat
-  String get displayName => name ?? 'Chat';
+  String get displayName {
+    if (name != null && name!.isNotEmpty) return name!;
+    if (type == ChatType.group) return 'Group Chat';
+    return 'Chat';
+  }
 
   @override
   List<Object?> get props => [
@@ -104,6 +124,9 @@ class Chat extends Equatable {
         avatarUrl,
         lastMessage,
         lastMessageAt,
+        lastMessageType,
+        lastMessagePollId,
+        lastMessageEventId,
         lastMessageIsEdited,
         unreadCount,
         isMuted,
@@ -113,5 +136,6 @@ class Chat extends Equatable {
         createdAt,
         isBlocked,
         blockedByMe,
+        groupId,
       ];
 }

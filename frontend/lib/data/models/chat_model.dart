@@ -10,6 +10,9 @@ class ChatModel extends Chat {
     super.avatarUrl,
     super.lastMessage,
     super.lastMessageAt,
+    super.lastMessageType,
+    super.lastMessagePollId,
+    super.lastMessageEventId,
     super.lastMessageIsEdited,
     super.unreadCount,
     super.isMuted,
@@ -19,6 +22,7 @@ class ChatModel extends Chat {
     super.createdAt,
     super.isBlocked,
     super.blockedByMe,
+    super.groupId,
   });
 
   factory ChatModel.fromJson(Map<String, dynamic> json) {
@@ -31,20 +35,31 @@ class ChatModel extends Chat {
 
     final name = json['name'];
     final id = json['id'] ?? '';
+    final groupId = json['group_id'];
+    final chatType = json['type'] ?? 'one_on_one';
 
     // Debug: Track when name is null
     if (name == null) {
       print(
-          '⚠️ ChatModel.fromJson: name is null for chat $id, json keys: ${json.keys.toList()}');
+          '⚠️ ChatModel.fromJson: name is null for chat $id, type=$chatType, json keys: ${json.keys.toList()}');
+    }
+
+    // Debug: Track group chat info
+    if (chatType == 'group') {
+      print(
+          '📋 ChatModel.fromJson: GROUP chat $id - name=$name, groupId=$groupId');
     }
 
     return ChatModel(
       id: id,
-      type: ChatType.fromString(json['type'] ?? 'one_on_one'),
+      type: ChatType.fromString(chatType),
       name: name,
       avatarUrl: json['avatar_url'],
       lastMessage: json['last_message'],
       lastMessageAt: lastMessageAt,
+      lastMessageType: json['last_message_type'],
+      lastMessagePollId: json['last_message_poll_id'],
+      lastMessageEventId: json['last_message_event_id'],
       lastMessageIsEdited: json['last_message_is_edited'] ?? false,
       unreadCount: json['unread_count'] ?? 0,
       isMuted: json['is_muted'] ?? false,
@@ -56,6 +71,7 @@ class ChatModel extends Chat {
           : null,
       isBlocked: json['is_blocked'] ?? false,
       blockedByMe: json['blocked_by_me'] ?? false,
+      groupId: groupId,
     );
   }
 
@@ -67,6 +83,9 @@ class ChatModel extends Chat {
       'avatar_url': avatarUrl,
       'last_message': lastMessage,
       'last_message_at': lastMessageAt?.toIso8601String(),
+      'last_message_type': lastMessageType,
+      'last_message_poll_id': lastMessagePollId,
+      'last_message_event_id': lastMessageEventId,
       'last_message_is_edited': lastMessageIsEdited,
       'unread_count': unreadCount,
       'is_muted': isMuted,
@@ -76,6 +95,7 @@ class ChatModel extends Chat {
       'created_at': createdAt?.toIso8601String(),
       'is_blocked': isBlocked,
       'blocked_by_me': blockedByMe,
+      'group_id': groupId,
     };
   }
 }
@@ -86,6 +106,8 @@ class MessageModel extends Message {
     required super.id,
     required super.chatId,
     required super.senderId,
+    super.senderName,
+    super.senderAvatar,
     required super.type,
     required super.content,
     super.status,
@@ -94,6 +116,8 @@ class MessageModel extends Message {
     super.editedAt,
     super.editCount,
     super.isForwarded,
+    super.isPinned,
+    super.pinnedAt,
     required super.createdAt,
     super.metadata,
   });
@@ -111,10 +135,19 @@ class MessageModel extends Message {
       metadata = MessageMetadataModel.fromJson(json['metadata']);
     }
 
+    // Debug: Log message type and metadata for poll/event messages
+    final type = json['type'] ?? 'text';
+    if (type == 'poll' || type == 'event') {
+      print(
+          '📨 MessageModel.fromJson: type=$type, content="${json['content']}", metadata=${json['metadata']}');
+    }
+
     return MessageModel(
       id: json['id'] ?? '',
       chatId: json['chat_id'] ?? '',
       senderId: json['sender_id'] ?? '',
+      senderName: json['sender_name'] as String?,
+      senderAvatar: json['sender_avatar'] as String?,
       type: MessageType.fromString(json['type'] ?? 'text'),
       content: json['content'] ?? '',
       status: MessageStatus.fromString(json['status'] ?? 'sent'),
@@ -127,6 +160,9 @@ class MessageModel extends Message {
           json['edited_at'] != null ? DateTime.parse(json['edited_at']) : null,
       editCount: json['edit_count'] ?? 0,
       isForwarded: json['is_forwarded'] ?? false,
+      isPinned: json['is_pinned'] ?? false,
+      pinnedAt:
+          json['pinned_at'] != null ? DateTime.parse(json['pinned_at']) : null,
       createdAt: json['created_at'] != null
           ? DateTime.parse(json['created_at'])
           : DateTime.now(),
@@ -139,6 +175,8 @@ class MessageModel extends Message {
       'id': id,
       'chat_id': chatId,
       'sender_id': senderId,
+      if (senderName != null) 'sender_name': senderName,
+      if (senderAvatar != null) 'sender_avatar': senderAvatar,
       'type': type.toJson(),
       'content': content,
       'status': status.toJson(),
@@ -147,6 +185,8 @@ class MessageModel extends Message {
           replyTo != null ? (replyTo as MessagePreviewModel).toJson() : null,
       'edited_at': editedAt?.toIso8601String(),
       'is_forwarded': isForwarded,
+      'is_pinned': isPinned,
+      if (pinnedAt != null) 'pinned_at': pinnedAt!.toIso8601String(),
       'created_at': createdAt.toIso8601String(),
       'metadata':
           metadata != null ? (metadata as MessageMetadataModel).toJson() : null,
@@ -219,6 +259,8 @@ class MessageMetadataModel extends MessageMetadata {
     super.duration,
     super.width,
     super.height,
+    super.pollId,
+    super.eventId,
   });
 
   factory MessageMetadataModel.fromJson(Map<String, dynamic> json) {
@@ -230,6 +272,8 @@ class MessageMetadataModel extends MessageMetadata {
       duration: json['duration'],
       width: json['width'],
       height: json['height'],
+      pollId: json['poll_id'],
+      eventId: json['event_id'],
     );
   }
 
@@ -242,6 +286,8 @@ class MessageMetadataModel extends MessageMetadata {
       if (duration != null) 'duration': duration,
       if (width != null) 'width': width,
       if (height != null) 'height': height,
+      if (pollId != null) 'poll_id': pollId,
+      if (eventId != null) 'event_id': eventId,
     };
   }
 }

@@ -9,6 +9,7 @@ import '../../../../data/services/presence_service.dart';
 import '../../../../domain/entities/chat.dart';
 import '../../../bloc/chat/bloc.dart';
 import '../../chat/chat_screen.dart';
+import 'chat_list_poll_card.dart';
 
 /// Chat list item with Premium Nebula Glass sliding actions
 class ChatListItem extends StatefulWidget {
@@ -429,54 +430,158 @@ class _ChatListItemState extends State<ChatListItem>
                   ],
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        lastMessageText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: hasUnread
-                              ? Colors.white.withOpacity(0.9)
-                              : Colors.white.withOpacity(0.5),
-                          fontSize: 13,
-                          fontWeight:
-                              hasUnread ? FontWeight.w500 : FontWeight.normal,
-                          height: 1.2,
-                        ),
-                      ),
-                    ),
-                    if (hasUnread) ...[
-                      const SizedBox(width: 8),
+                // Show poll/event indicator if last message is a poll or event
+                if (widget.chat.lastMessageType == 'poll' &&
+                    widget.chat.lastMessagePollId != null)
+                  Row(
+                    children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
+                            horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
-                          gradient: AppColors.primaryGradient,
-                          borderRadius: BorderRadius.circular(10),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withOpacity(0.4),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
+                          color: AppColors.primary.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.poll,
+                                size: 12, color: AppColors.primary),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Poll',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
                         child: Text(
-                          widget.chat.unreadCount > 99
-                              ? '99+'
-                              : widget.chat.unreadCount.toString(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
+                          widget.chat.lastMessage ?? 'Vote now',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hasUnread
+                                ? Colors.white.withOpacity(0.9)
+                                : Colors.white.withOpacity(0.5),
+                            fontSize: 13,
+                            fontWeight:
+                                hasUnread ? FontWeight.w500 : FontWeight.normal,
+                            height: 1.2,
                           ),
                         ),
                       ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 8),
+                        _buildUnreadBadge(),
+                      ],
                     ],
-                  ],
-                ),
+                  )
+                else if (widget.chat.lastMessageType == 'event' &&
+                    widget.chat.lastMessageEventId != null)
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.event,
+                                size: 12, color: AppColors.accent),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Event',
+                              style: TextStyle(
+                                color: AppColors.accent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          widget.chat.lastMessage ?? 'RSVP now',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hasUnread
+                                ? Colors.white.withOpacity(0.9)
+                                : Colors.white.withOpacity(0.5),
+                            fontSize: 13,
+                            fontWeight:
+                                hasUnread ? FontWeight.w500 : FontWeight.normal,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 8),
+                        _buildUnreadBadge(),
+                      ],
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          lastMessageText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hasUnread
+                                ? Colors.white.withOpacity(0.9)
+                                : Colors.white.withOpacity(0.5),
+                            fontSize: 13,
+                            fontWeight:
+                                hasUnread ? FontWeight.w500 : FontWeight.normal,
+                            height: 1.2,
+                          ),
+                        ),
+                      ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            gradient: AppColors.primaryGradient,
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primary.withOpacity(0.4),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            widget.chat.unreadCount > 99
+                                ? '99+'
+                                : widget.chat.unreadCount.toString(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
               ],
             ),
           ),
@@ -485,7 +590,35 @@ class _ChatListItemState extends State<ChatListItem>
     );
   }
 
+  Widget _buildUnreadBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        gradient: AppColors.primaryGradient,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withOpacity(0.4),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Text(
+        widget.chat.unreadCount > 99
+            ? '99+'
+            : widget.chat.unreadCount.toString(),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
   void _navigateToChat(BuildContext context) {
+    final isGroupChat = widget.chat.type == ChatType.group;
     Navigator.push(
       context,
       MaterialPageRoute(
@@ -496,6 +629,8 @@ class _ChatListItemState extends State<ChatListItem>
           userAvatar: widget.chat.avatarUrl ?? '',
           isOnline: widget.chat.otherUserOnline,
           userLanguage: null,
+          isGroupChat: isGroupChat,
+          groupId: widget.chat.groupId,
         ),
       ),
     );

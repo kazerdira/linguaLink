@@ -5,8 +5,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/app_widgets.dart';
+import '../../../core/network/api_client.dart';
+import '../../../data/models/poll_model.dart';
+import '../../../data/models/event_model.dart';
 import '../../../data/services/websocket_service.dart';
 import '../../../domain/entities/message.dart';
+import '../../../domain/entities/poll.dart';
+import '../../../domain/entities/event.dart';
 import '../../../domain/repositories/i_chat_repository.dart'
     show IChatRepository;
 import '../../../data/repositories/chat_repository.dart';
@@ -26,6 +31,9 @@ class ChatScreen extends StatefulWidget {
   final String userAvatar;
   final bool isOnline;
   final String? userLanguage; // Native language of the other user
+  final bool isGroupChat; // Whether this is a group chat
+  final String? groupId; // Group ID for navigation back to group detail
+  final bool isGroupAdmin; // Whether current user is admin of the group
 
   const ChatScreen({
     super.key,
@@ -36,6 +44,9 @@ class ChatScreen extends StatefulWidget {
     this.userAvatar = '',
     this.isOnline = false,
     this.userLanguage,
+    this.isGroupChat = false,
+    this.groupId,
+    this.isGroupAdmin = false,
   }) : assert(chatId != null || userId != null,
             'Either chatId or userId must be provided');
 
@@ -52,6 +63,12 @@ class _ChatScreenState extends State<ChatScreen> {
   String? _activeChatId; // Track the actual chat ID once loaded
   Message? _replyingToMessage; // Message being replied to
   Message? _editingMessage; // Message being edited
+
+  // Cache for poll and event data in messages
+  final Map<String, Poll> _pollCache = {};
+  final Map<String, GroupEvent> _eventCache = {};
+  final Set<String> _loadingPollIds = {};
+  final Set<String> _loadingEventIds = {};
 
   // Cache bloc reference to avoid context access in dispose
   late final ChatBloc _chatBloc;
@@ -109,6 +126,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (widget.chatId != null && widget.chatId!.isNotEmpty) {
       _activeChatId = widget.chatId;
       _chatBloc.add(ChatStarted(widget.chatId!));
+
+      // Load pinned messages for group chats
+      if (widget.isGroupChat) {
+        _chatBloc.add(LoadPinnedMessages(chatId: widget.chatId!));
+      }
     } else if (widget.userId != null && widget.userId!.isNotEmpty) {
       _chatBloc.add(OpenDirectChat(widget.userId!));
     }
@@ -162,6 +184,77 @@ class _ChatScreenState extends State<ChatScreen> {
     _scrollController.dispose();
     _inputFocusNode.dispose();
     super.dispose();
+  }
+
+  /// Get the groupId from widget or from currentChat
+  String? get _effectiveGroupId =>
+      widget.groupId ?? _chatBloc.state.currentChat?.groupId;
+
+  /// Load poll data for a poll message
+  Future<void> _loadPollData(String pollId) async {
+    final groupId = _effectiveGroupId;
+    debugPrint(
+        '⏳ _loadPollData called: pollId=$pollId, widget.groupId=${widget.groupId}, currentChat.groupId=${_chatBloc.state.currentChat?.groupId}, effectiveGroupId=$groupId');
+    if (_pollCache.containsKey(pollId) || _loadingPollIds.contains(pollId)) {
+      debugPrint('⏳ _loadPollData: Already cached or loading, skipping');
+      return;
+    }
+    if (groupId == null) {
+      debugPrint('❌ _loadPollData: groupId is NULL! Cannot load poll');
+      return;
+    }
+
+    _loadingPollIds.add(pollId);
+    try {
+      debugPrint(
+          '🌐 _loadPollData: Fetching poll from API for groupId=$groupId...');
+      final apiClient = RepositoryProvider.of<ApiClient>(context);
+      final response = await apiClient.getPoll(groupId, pollId);
+      debugPrint('✅ _loadPollData: Poll loaded successfully: $response');
+      final poll = PollModel.fromJson(response['poll']);
+      if (mounted) {
+        setState(() {
+          _pollCache[pollId] = poll;
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Failed to load poll $pollId: $e');
+    } finally {
+      _loadingPollIds.remove(pollId);
+    }
+  }
+
+  /// Load event data for an event message
+  Future<void> _loadEventData(String eventId) async {
+    final groupId = _effectiveGroupId;
+    debugPrint(
+        '⏳ _loadEventData called: eventId=$eventId, effectiveGroupId=$groupId');
+    if (_eventCache.containsKey(eventId) ||
+        _loadingEventIds.contains(eventId)) {
+      return;
+    }
+    if (groupId == null) {
+      debugPrint('❌ _loadEventData: groupId is NULL! Cannot load event');
+      return;
+    }
+
+    _loadingEventIds.add(eventId);
+    try {
+      debugPrint('🌐 _loadEventData: Fetching event from API...');
+      final apiClient = RepositoryProvider.of<ApiClient>(context);
+      final response = await apiClient.getEvent(groupId, eventId);
+      debugPrint('✅ _loadEventData: Event loaded successfully: $response');
+      final event = GroupEventModel.fromJson(response['event']);
+      if (mounted) {
+        setState(() {
+          _eventCache[eventId] = event;
+        });
+      }
+    } catch (e) {
+      debugPrint('❌ Failed to load event $eventId: $e');
+    } finally {
+      _loadingEventIds.remove(eventId);
+    }
   }
 
   void _markMessagesAsRead(List<Message> messages) {
@@ -307,6 +400,25 @@ class _ChatScreenState extends State<ChatScreen> {
                     right: 0,
                     child: _buildPremiumHeader(),
                   ),
+
+                  // LAYER 2.5: Pinned Messages Banner (below header)
+                  if (widget.isGroupChat)
+                    Positioned(
+                      top: MediaQuery.of(context).padding.top + 70,
+                      left: 0,
+                      right: 0,
+                      child: BlocBuilder<ChatBloc, ChatState>(
+                        buildWhen: (prev, curr) =>
+                            prev.pinnedMessages != curr.pinnedMessages,
+                        builder: (context, state) {
+                          if (state.pinnedMessages.isEmpty) {
+                            return const SizedBox.shrink();
+                          }
+                          return _buildPinnedMessagesBanner(
+                              state.pinnedMessages);
+                        },
+                      ),
+                    ),
 
                   // LAYER 3: Input Area (Floating Glass at Bottom)
                   Positioned(
@@ -542,11 +654,228 @@ class _ChatScreenState extends State<ChatScreen> {
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
+  /// Generate a consistent color for a sender based on their ID
+  Color _getSenderColor(String senderId) {
+    final colors = [
+      const Color(0xFF4FC3F7), // Light blue
+      const Color(0xFF81C784), // Light green
+      const Color(0xFFFFB74D), // Orange
+      const Color(0xFFBA68C8), // Purple
+      const Color(0xFF4DD0E1), // Cyan
+      const Color(0xFFFF8A65), // Deep orange
+      const Color(0xFFAED581), // Light green
+      const Color(0xFF7986CB), // Indigo
+      const Color(0xFFF06292), // Pink
+      const Color(0xFFFFD54F), // Amber
+    ];
+    final index = senderId.hashCode.abs() % colors.length;
+    return colors[index];
+  }
+
   Widget _buildMessageBubble(Message message, bool isMe) {
+    final senderDisplayName = message.senderName ?? 'Unknown';
+
+    // Debug: Log message type and metadata for each message
+    debugPrint(
+        '🔍 Message: type=${message.type}, content="${message.content.substring(0, message.content.length > 30 ? 30 : message.content.length)}", metadata=${message.metadata != null ? "pollId=${message.metadata?.pollId}, eventId=${message.metadata?.eventId}" : "null"}');
+
+    // Handle poll message type
+    if (message.type == MessageType.poll && message.metadata?.pollId != null) {
+      debugPrint(
+          '📊 Rendering POLL bubble for pollId=${message.metadata?.pollId}, groupId=${widget.groupId}');
+      return _buildPollMessageBubble(message, isMe, senderDisplayName);
+    }
+
+    // Handle event message type
+    if (message.type == MessageType.event &&
+        message.metadata?.eventId != null) {
+      debugPrint(
+          '📅 Rendering EVENT bubble for eventId=${message.metadata?.eventId}, groupId=${widget.groupId}');
+      return _buildEventMessageBubble(message, isMe, senderDisplayName);
+    }
+
+    // Regular text message
+    return _buildTextMessageBubble(message, isMe, senderDisplayName);
+  }
+
+  Widget _buildPollMessageBubble(
+      Message message, bool isMe, String senderDisplayName) {
+    final pollId = message.metadata!.pollId!;
+    final poll = _pollCache[pollId];
+
+    debugPrint(
+        '📊 _buildPollMessageBubble: pollId=$pollId, cached=${poll != null}, loading=${_loadingPollIds.contains(pollId)}, groupId=${widget.groupId}');
+
+    // Trigger loading if not cached
+    if (poll == null && !_loadingPollIds.contains(pollId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadPollData(pollId);
+      });
+    }
+
+    if (poll == null) {
+      // Show loading placeholder
+      return _buildMessageLoadingPlaceholder(
+        message: message,
+        isMe: isMe,
+        icon: Icons.poll_rounded,
+        label: 'Loading poll...',
+      );
+    }
+
+    return PollMessageBubble(
+      poll: poll,
+      isMe: isMe,
+      senderName: senderDisplayName,
+      createdAt: message.createdAt,
+      onVote: (optionIndices) =>
+          _voteOnPoll(poll.groupId, poll.id, optionIndices),
+    );
+  }
+
+  Future<void> _voteOnPoll(
+      String groupId, String pollId, List<int> optionIndices) async {
+    try {
+      final apiClient = RepositoryProvider.of<ApiClient>(context);
+      final response = await apiClient.votePoll(groupId, pollId,
+          optionIndices: optionIndices);
+      final updatedPoll = PollModel.fromJson(response['poll']);
+      if (mounted) {
+        setState(() {
+          _pollCache[pollId] = updatedPoll;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to vote: ${e.toString()}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildEventMessageBubble(
+      Message message, bool isMe, String senderDisplayName) {
+    final eventId = message.metadata!.eventId!;
+    final event = _eventCache[eventId];
+
+    // Trigger loading if not cached
+    if (event == null && !_loadingEventIds.contains(eventId)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _loadEventData(eventId);
+      });
+    }
+
+    if (event == null) {
+      // Show loading placeholder
+      return _buildMessageLoadingPlaceholder(
+        message: message,
+        isMe: isMe,
+        icon: Icons.event_rounded,
+        label: 'Loading event...',
+      );
+    }
+
+    return EventMessageBubble(
+      event: event,
+      isMe: isMe,
+      senderName: senderDisplayName,
+      createdAt: message.createdAt,
+      onRsvp: (status) => _rsvpToEvent(event.groupId, event.id, status),
+    );
+  }
+
+  Future<void> _rsvpToEvent(
+      String groupId, String eventId, String status) async {
+    try {
+      final apiClient = RepositoryProvider.of<ApiClient>(context);
+      final response =
+          await apiClient.rsvpEvent(groupId, eventId, status: status);
+      final updatedEvent = GroupEventModel.fromJson(response);
+      if (mounted) {
+        setState(() {
+          _eventCache[eventId] = updatedEvent;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to RSVP: ${e.toString()}'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    }
+  }
+
+  Widget _buildMessageLoadingPlaceholder({
+    required Message message,
+    required bool isMe,
+    required IconData icon,
+    required String label,
+  }) {
+    final time =
+        "${message.createdAt.hour.toString().padLeft(2, '0')}:${message.createdAt.minute.toString().padLeft(2, '0')}";
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        mainAxisAlignment:
+            isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
+        children: [
+          Container(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.6,
+            ),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.08),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, color: Colors.white.withOpacity(0.5), size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      label,
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.5),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  time,
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.4),
+                    fontSize: 11,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTextMessageBubble(
+      Message message, bool isMe, String senderDisplayName) {
     final time =
         "${message.createdAt.hour.toString().padLeft(2, '0')}:${message.createdAt.minute.toString().padLeft(2, '0')}";
     final hasReactions = message.reactions.isNotEmpty;
     final hasReplyTo = message.replyTo != null;
+    final showSenderName = widget.isGroupChat && !isMe;
 
     return Dismissible(
       key: Key('message_${message.id}'),
@@ -575,14 +904,21 @@ class _ChatScreenState extends State<ChatScreen> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (!isMe) ...[
-                // Avatar for other user
+                // Avatar for other user (use sender avatar in group chats)
                 Container(
                   margin: const EdgeInsets.only(right: 8, bottom: 20),
                   child: UserAvatar(
                     size: 28,
-                    name: widget.userName,
-                    imageUrl:
-                        widget.userAvatar.isNotEmpty ? widget.userAvatar : null,
+                    name: widget.isGroupChat
+                        ? senderDisplayName
+                        : widget.userName,
+                    imageUrl: widget.isGroupChat
+                        ? (message.senderAvatar?.isNotEmpty == true
+                            ? message.senderAvatar
+                            : null)
+                        : (widget.userAvatar.isNotEmpty
+                            ? widget.userAvatar
+                            : null),
                   ),
                 ),
               ],
@@ -591,6 +927,19 @@ class _ChatScreenState extends State<ChatScreen> {
                   crossAxisAlignment:
                       isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
                   children: [
+                    // Sender name for group chats
+                    if (showSenderName)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, bottom: 2),
+                        child: Text(
+                          senderDisplayName,
+                          style: TextStyle(
+                            color: _getSenderColor(message.senderId),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
                     Stack(
                       clipBehavior: Clip.none,
                       children: [
@@ -715,6 +1064,8 @@ class _ChatScreenState extends State<ChatScreen> {
       message: message,
       isMe: isMe,
       currentUserId: currentUserId,
+      isGroupChat: widget.isGroupChat,
+      isGroupAdmin: widget.isGroupAdmin,
       onReply: () => _replyToMessage(message),
       onCopy: () {
         // Copy is handled in the bottom sheet already
@@ -727,6 +1078,9 @@ class _ChatScreenState extends State<ChatScreen> {
           _deleteMessage(message, forEveryone: false);
         }
       },
+      onPin: widget.isGroupChat && widget.isGroupAdmin
+          ? () => _togglePinMessage(message)
+          : null,
       onReaction: (emoji) => _toggleReaction(message, emoji),
     );
   }
@@ -774,9 +1128,188 @@ class _ChatScreenState extends State<ChatScreen> {
       otherUserId: widget.oderId,
       isOnline: widget.isOnline,
       onBackPressed: () => Navigator.pop(context),
-      onUserProfileTap: _showUserProfile,
+      onUserProfileTap: widget.isGroupChat ? _showGroupInfo : _showUserProfile,
       onVideoCallTap: () {},
+      isGroupChat: widget.isGroupChat,
     );
+  }
+
+  Widget _buildPinnedMessagesBanner(List<Message> pinnedMessages) {
+    final message = pinnedMessages.first;
+
+    return GestureDetector(
+      onTap: () => _showPinnedMessagesSheet(pinnedMessages),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: AppColors.primary.withOpacity(0.15),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.primary.withOpacity(0.3)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              Icons.push_pin_rounded,
+              size: 18,
+              color: AppColors.primary,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Pinned Message',
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  Text(
+                    message.content,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (pinnedMessages.length > 1)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '${pinnedMessages.length}',
+                  style: TextStyle(
+                    color: AppColors.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            const SizedBox(width: 4),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: Colors.white.withOpacity(0.5),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPinnedMessagesSheet(List<Message> pinnedMessages) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.6,
+        decoration: BoxDecoration(
+          color: AppColors.darkCard,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                children: [
+                  Icon(Icons.push_pin_rounded, color: AppColors.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Pinned Messages (${pinnedMessages.length})',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Divider(color: Colors.white.withOpacity(0.1)),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: pinnedMessages.length,
+                itemBuilder: (context, index) {
+                  final msg = pinnedMessages[index];
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.05),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              msg.senderName ?? 'Unknown',
+                              style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              _formatPinnedDate(msg.createdAt),
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.4),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          msg.content,
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.9),
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _formatPinnedDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+    if (diff.inDays == 0) {
+      return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    } else if (diff.inDays < 7) {
+      return '${diff.inDays}d ago';
+    } else {
+      return '${date.day}/${date.month}';
+    }
+  }
+
+  void _showGroupInfo() {
+    // Navigate back to group detail screen (already in stack)
+    Navigator.pop(context);
   }
 
   Widget _buildPremiumInputArea() {
@@ -903,7 +1436,12 @@ class _ChatScreenState extends State<ChatScreen> {
     final message = _replyingToMessage!;
     final currentUserId = context.read<AuthBloc>().state.user?.id ?? '';
     final isMyMessage = message.senderId == currentUserId;
-    final senderName = isMyMessage ? 'You' : widget.userName;
+    // For group chats, use the sender name from the message; for direct chats, use widget.userName
+    final senderName = isMyMessage
+        ? 'You'
+        : (widget.isGroupChat
+            ? (message.senderName ?? 'Unknown')
+            : widget.userName);
 
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
@@ -1250,5 +1788,36 @@ class _ChatScreenState extends State<ChatScreen> {
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+
+  void _togglePinMessage(Message message) {
+    final chatId = _currentChatId;
+    if (chatId == null) return;
+
+    if (message.isPinned) {
+      context.read<ChatBloc>().add(UnpinMessage(
+            chatId: chatId,
+            messageId: message.id,
+          ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message unpinned'),
+          backgroundColor: AppColors.darkCard,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } else {
+      context.read<ChatBloc>().add(PinMessage(
+            chatId: chatId,
+            messageId: message.id,
+          ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Message pinned'),
+          backgroundColor: AppColors.darkCard,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/lingualink/backend/internal/domain/entity"
 	"github.com/lingualink/backend/internal/domain/repository"
 	"github.com/lingualink/backend/internal/infrastructure/websocket"
+	"github.com/lingualink/backend/internal/pkg/constants"
 	"github.com/lingualink/backend/internal/pkg/errors"
 	"github.com/lingualink/backend/internal/pkg/utils"
 	"go.mongodb.org/mongo-driver/bson/primitive"
@@ -28,6 +29,10 @@ type ChatUseCase interface {
 	UnmuteChat(ctx context.Context, userID, chatID primitive.ObjectID) error
 	PinChat(ctx context.Context, userID, chatID primitive.ObjectID) error
 	UnpinChat(ctx context.Context, userID, chatID primitive.ObjectID) error
+	// Pinned messages
+	PinMessage(ctx context.Context, userID, chatID, messageID primitive.ObjectID) error
+	UnpinMessage(ctx context.Context, userID, chatID, messageID primitive.ObjectID) error
+	GetPinnedMessages(ctx context.Context, userID, chatID primitive.ObjectID) ([]*MessageOutput, error)
 }
 
 // ChatOutput represents a chat in a list
@@ -38,14 +43,18 @@ type ChatOutput struct {
 	AvatarURL           string    `json:"avatar_url,omitempty"`
 	LastMessage         string    `json:"last_message,omitempty"`
 	LastMessageAt       time.Time `json:"last_message_at,omitempty"`
+	LastMessageType     string    `json:"last_message_type,omitempty"`     // Message type (text, poll, event, etc.)
+	LastMessagePollID   string    `json:"last_message_poll_id,omitempty"`  // Poll ID if last message is a poll
+	LastMessageEventID  string    `json:"last_message_event_id,omitempty"` // Event ID if last message is an event
 	LastMessageIsEdited bool      `json:"last_message_is_edited"`
 	UnreadCount         int       `json:"unread_count"`
 	IsMuted             bool      `json:"is_muted"`
 	IsPinned            bool      `json:"is_pinned"`
 	OtherUserID         string    `json:"other_user_id,omitempty"`
 	OtherUserOnline     bool      `json:"other_user_online,omitempty"`
-	IsBlocked           bool      `json:"is_blocked"`    // True if either user has blocked the other
-	BlockedByMe         bool      `json:"blocked_by_me"` // True if current user blocked the other user
+	GroupID             string    `json:"group_id,omitempty"` // For group chats
+	IsBlocked           bool      `json:"is_blocked"`         // True if either user has blocked the other
+	BlockedByMe         bool      `json:"blocked_by_me"`      // True if current user blocked the other user
 }
 
 // ChatDetailOutput represents detailed chat info
@@ -56,6 +65,7 @@ type ChatDetailOutput struct {
 	AvatarURL       string              `json:"avatar_url,omitempty"`
 	OtherUserID     string              `json:"other_user_id,omitempty"`
 	OtherUserOnline bool                `json:"other_user_online,omitempty"`
+	GroupID         string              `json:"group_id,omitempty"` // For group chats
 	Participants    []*PublicUserOutput `json:"participants"`
 	MessageCount    int64               `json:"message_count"`
 	CreatedAt       time.Time           `json:"created_at"`
@@ -85,6 +95,8 @@ type MessageOutput struct {
 	ReplyTo      *MessagePreviewOutput   `json:"reply_to,omitempty"`
 	EditedAt     *time.Time              `json:"edited_at,omitempty"`
 	IsForwarded  bool                    `json:"is_forwarded"`
+	IsPinned     bool                    `json:"is_pinned"`
+	PinnedAt     *time.Time              `json:"pinned_at,omitempty"`
 	CreatedAt    time.Time               `json:"created_at"`
 	Metadata     *entity.MessageMetadata `json:"metadata,omitempty"`
 }
@@ -105,13 +117,15 @@ type MessagePreviewOutput struct {
 
 // chatUseCase implements ChatUseCase
 type chatUseCase struct {
-	chatRepo       repository.ChatRepository
-	chatMemberRepo repository.ChatMemberRepository
-	messageRepo    repository.MessageRepository
-	userRepo       repository.UserRepository
-	connectionRepo repository.ConnectionRepository
-	blockedRepo    repository.BlockedUserRepository
-	wsHub          *websocket.Hub
+	chatRepo        repository.ChatRepository
+	chatMemberRepo  repository.ChatMemberRepository
+	messageRepo     repository.MessageRepository
+	userRepo        repository.UserRepository
+	connectionRepo  repository.ConnectionRepository
+	blockedRepo     repository.BlockedUserRepository
+	groupRepo       repository.GroupRepository
+	groupMemberRepo repository.GroupMemberRepository
+	wsHub           *websocket.Hub
 }
 
 // NewChatUseCase creates a new chat use case
@@ -122,16 +136,20 @@ func NewChatUseCase(
 	userRepo repository.UserRepository,
 	connectionRepo repository.ConnectionRepository,
 	blockedRepo repository.BlockedUserRepository,
+	groupRepo repository.GroupRepository,
+	groupMemberRepo repository.GroupMemberRepository,
 	wsHub *websocket.Hub,
 ) ChatUseCase {
 	return &chatUseCase{
-		chatRepo:       chatRepo,
-		chatMemberRepo: chatMemberRepo,
-		messageRepo:    messageRepo,
-		userRepo:       userRepo,
-		connectionRepo: connectionRepo,
-		blockedRepo:    blockedRepo,
-		wsHub:          wsHub,
+		chatRepo:        chatRepo,
+		chatMemberRepo:  chatMemberRepo,
+		messageRepo:     messageRepo,
+		userRepo:        userRepo,
+		connectionRepo:  connectionRepo,
+		blockedRepo:     blockedRepo,
+		groupRepo:       groupRepo,
+		groupMemberRepo: groupMemberRepo,
+		wsHub:           wsHub,
 	}
 }
 
@@ -152,6 +170,13 @@ func (uc *chatUseCase) GetChats(ctx context.Context, userID primitive.ObjectID, 
 			chatOutput.LastMessageAt = *chat.LastMessageAt
 		}
 		chatOutput.LastMessage = chat.LastMessageText
+		chatOutput.LastMessageType = string(chat.LastMessageType)
+		if chat.LastMessagePollID != nil {
+			chatOutput.LastMessagePollID = chat.LastMessagePollID.Hex()
+		}
+		if chat.LastMessageEventID != nil {
+			chatOutput.LastMessageEventID = chat.LastMessageEventID.Hex()
+		}
 		chatOutput.LastMessageIsEdited = chat.LastMessageIsEdited
 
 		// Get member info
@@ -188,6 +213,21 @@ func (uc *chatUseCase) GetChats(ctx context.Context, userID primitive.ObjectID, 
 				blockedByMe, _ := uc.blockedRepo.IsBlocked(ctx, userID, *otherUserID)
 				chatOutput.IsBlocked = isBlocked
 				chatOutput.BlockedByMe = blockedByMe
+			}
+		} else if chat.Type == entity.ChatTypeGroup && chat.GroupID != nil {
+			// For group chats, get group info
+			chatOutput.GroupID = chat.GroupID.Hex()
+			group, err := uc.groupRepo.GetByID(ctx, *chat.GroupID)
+			if err != nil {
+				// Log the error for debugging
+				println("⚠️ Failed to get group for chat:", chat.ID.Hex(), "groupID:", chat.GroupID.Hex(), "error:", err.Error())
+			}
+			if group != nil {
+				chatOutput.Name = group.Name
+				chatOutput.AvatarURL = group.AvatarURL
+			} else {
+				println("⚠️ Group not found for chat:", chat.ID.Hex(), "groupID:", chat.GroupID.Hex())
+				chatOutput.Name = "Group Chat"
 			}
 		}
 
@@ -234,6 +274,17 @@ func (uc *chatUseCase) GetChatByID(ctx context.Context, userID, chatID primitive
 		Participants: participants,
 		MessageCount: chat.MessageCount,
 		CreatedAt:    chat.CreatedAt,
+	}
+
+	// For group chats, populate group info
+	if chat.Type == entity.ChatTypeGroup && chat.GroupID != nil {
+		output.GroupID = chat.GroupID.Hex()
+		// Get group details for name and avatar
+		group, err := uc.groupRepo.GetByID(ctx, *chat.GroupID)
+		if err == nil && group != nil {
+			output.Name = group.Name
+			output.AvatarURL = group.AvatarURL
+		}
 	}
 
 	// For one-on-one chats, populate the other user's info
@@ -346,9 +397,29 @@ func (uc *chatUseCase) GetMessages(ctx context.Context, userID, chatID primitive
 		return nil, errors.Wrap(err, errors.CodeInternal, "Failed to fetch messages", 500)
 	}
 
+	// For group chats, we need sender info for each message
+	isGroupChat := chat.Type == entity.ChatTypeGroup
+
+	// Cache sender info to avoid repeated DB calls
+	senderCache := make(map[primitive.ObjectID]*entity.User)
+
 	output := make([]*MessageOutput, 0, len(messages))
 	for _, m := range messages {
 		msg := uc.messageToOutput(m)
+
+		// Add sender info for group chats
+		if isGroupChat {
+			sender, exists := senderCache[m.SenderID]
+			if !exists {
+				sender, _ = uc.userRepo.GetByID(ctx, m.SenderID)
+				senderCache[m.SenderID] = sender
+			}
+			if sender != nil {
+				msg.SenderName = sender.DisplayName
+				msg.SenderAvatar = sender.ProfilePictureURL
+			}
+		}
+
 		output = append(output, msg)
 	}
 
@@ -381,6 +452,13 @@ func (uc *chatUseCase) SendMessage(ctx context.Context, userID, chatID primitive
 		}
 	}
 
+	// Check group-specific permissions
+	if chat.Type == entity.ChatTypeGroup && chat.GroupID != nil {
+		if err := uc.checkGroupMessagePermission(ctx, *chat.GroupID, userID); err != nil {
+			return nil, err
+		}
+	}
+
 	// Create message
 	message := entity.NewMessage(chatID, userID, input.Type, input.Content)
 	message.Metadata = input.Metadata
@@ -403,7 +481,7 @@ func (uc *chatUseCase) SendMessage(ctx context.Context, userID, chatID primitive
 	if len(preview) > 100 {
 		preview = preview[:100] + "..."
 	}
-	uc.chatRepo.UpdateLastMessage(ctx, chatID, message.ID, preview, false)
+	uc.chatRepo.UpdateLastMessage(ctx, chatID, message.ID, preview, input.Type, nil, nil, false)
 
 	// Increment unread for other participants
 	for _, participantID := range chat.Participants {
@@ -462,7 +540,8 @@ func (uc *chatUseCase) EditMessage(ctx context.Context, userID, messageID primit
 			if len(preview) > 100 {
 				preview = preview[:100] + "..."
 			}
-			uc.chatRepo.UpdateLastMessage(ctx, chat.ID, messageID, preview, true)
+			// Keep existing message type info when editing
+			uc.chatRepo.UpdateLastMessage(ctx, chat.ID, messageID, preview, chat.LastMessageType, chat.LastMessagePollID, chat.LastMessageEventID, true)
 		}
 
 		// Increment unread count for other participants (they haven't seen the edit)
@@ -513,10 +592,24 @@ func (uc *chatUseCase) DeleteMessage(ctx context.Context, userID, messageID prim
 						preview = preview[:100] + "..."
 					}
 					isEdited := prevMsg.EditedAt != nil
-					uc.chatRepo.UpdateLastMessage(ctx, chat.ID, prevMsg.ID, preview, isEdited)
+					// Get poll/event IDs from prev message metadata
+					var pollID, eventID *primitive.ObjectID
+					if prevMsg.Metadata != nil {
+						if prevMsg.Metadata.PollID != "" {
+							if pid, err := primitive.ObjectIDFromHex(prevMsg.Metadata.PollID); err == nil {
+								pollID = &pid
+							}
+						}
+						if prevMsg.Metadata.EventID != "" {
+							if eid, err := primitive.ObjectIDFromHex(prevMsg.Metadata.EventID); err == nil {
+								eventID = &eid
+							}
+						}
+					}
+					uc.chatRepo.UpdateLastMessage(ctx, chat.ID, prevMsg.ID, preview, prevMsg.Type, pollID, eventID, isEdited)
 				} else {
 					// No more messages, clear the preview
-					uc.chatRepo.UpdateLastMessage(ctx, chat.ID, primitive.NilObjectID, "", false)
+					uc.chatRepo.UpdateLastMessage(ctx, chat.ID, primitive.NilObjectID, "", entity.MessageTypeText, nil, nil, false)
 				}
 			}
 
@@ -554,19 +647,19 @@ func (uc *chatUseCase) MarkAsRead(ctx context.Context, userID, chatID primitive.
 	// Reset unread count
 	if chat.LastMessageID != nil {
 		uc.chatMemberRepo.MarkAsRead(ctx, chatID, userID, *chat.LastMessageID)
-	}
 
-	// Broadcast read receipt to other participants
-	if uc.wsHub != nil {
-		for _, participantID := range chat.Participants {
-			if participantID != userID {
-				uc.wsHub.BroadcastMessageStatus(
-					chat.LastMessageID.Hex(),
-					chatID.Hex(),
-					"seen",
-					userID,
-					[]primitive.ObjectID{participantID},
-				)
+		// Broadcast read receipt to other participants
+		if uc.wsHub != nil {
+			for _, participantID := range chat.Participants {
+				if participantID != userID {
+					uc.wsHub.BroadcastMessageStatus(
+						chat.LastMessageID.Hex(),
+						chatID.Hex(),
+						"seen",
+						userID,
+						[]primitive.ObjectID{participantID},
+					)
+				}
 			}
 		}
 	}
@@ -661,6 +754,8 @@ func (uc *chatUseCase) messageToOutput(m *entity.Message) *MessageOutput {
 		Content:     m.Content,
 		Status:      string(m.Status),
 		IsForwarded: m.IsForwarded,
+		IsPinned:    m.IsPinned,
+		PinnedAt:    m.PinnedAt,
 		CreatedAt:   m.CreatedAt,
 		Metadata:    m.Metadata,
 	}
@@ -710,4 +805,163 @@ func (uc *chatUseCase) canSeeOnlineStatus(ctx context.Context, viewerID, targetU
 	default:
 		return true
 	}
+}
+
+// checkGroupMessagePermission verifies user can send messages in group chat
+func (uc *chatUseCase) checkGroupMessagePermission(ctx context.Context, groupID, userID primitive.ObjectID) error {
+	println("🔍 checkGroupMessagePermission: groupID=", groupID.Hex(), "userID=", userID.Hex())
+	
+	// Get group member record
+	member, err := uc.groupMemberRepo.GetByGroupAndUser(ctx, groupID, userID)
+	if err != nil {
+		println("❌ checkGroupMessagePermission: Error getting member:", err.Error())
+		return errors.ErrNotGroupMember
+	}
+	if member == nil {
+		println("❌ checkGroupMessagePermission: Member is nil - user is not a group member")
+		return errors.ErrNotGroupMember
+	}
+	println("✅ checkGroupMessagePermission: Found member with role:", string(member.Role))
+
+	// Check if banned
+	if member.IsBanned {
+		return errors.New(errors.CodeForbidden, "You are banned from this group", 403)
+	}
+
+	// Get group settings
+	group, err := uc.groupRepo.GetByID(ctx, groupID)
+	if err != nil || group == nil {
+		return errors.ErrGroupNotFound
+	}
+
+	// Check if only admins can post
+	if group.Settings.OnlyAdminsCanPost && !member.IsAdmin() {
+		return errors.New(errors.CodeForbidden, "Only admins can post in this group", 403)
+	}
+
+	// Check if member posts are allowed
+	if !group.Settings.AllowMemberPosts && member.Role == entity.GroupRoleMember {
+		return errors.New(errors.CodeForbidden, "Members cannot post in this group", 403)
+	}
+
+	return nil
+}
+
+// PinMessage pins a message in a chat
+func (uc *chatUseCase) PinMessage(ctx context.Context, userID, chatID, messageID primitive.ObjectID) error {
+	// Verify user is a member of this chat
+	member, err := uc.chatMemberRepo.GetByChatAndUser(ctx, chatID, userID)
+	if err != nil || member == nil {
+		return errors.ErrChatNotFound
+	}
+
+	// Get chat to check if it's a group chat
+	chat, err := uc.chatRepo.GetByID(ctx, chatID)
+	if err != nil || chat == nil {
+		return errors.ErrChatNotFound
+	}
+
+	// For group chats, check if user has permission to pin
+	if chat.Type == entity.ChatTypeGroup && chat.GroupID != nil {
+		groupMember, err := uc.groupMemberRepo.GetByGroupAndUser(ctx, *chat.GroupID, userID)
+		if err != nil || groupMember == nil {
+			return errors.ErrNotGroupMember
+		}
+		// Only admins/creators can pin messages in groups
+		if !groupMember.IsAdmin() {
+			return errors.New(errors.CodeForbidden, "Only admins can pin messages", 403)
+		}
+
+		// Check max pinned messages limit for groups
+		pinnedCount, err := uc.messageRepo.CountPinnedMessages(ctx, chatID)
+		if err != nil {
+			return err
+		}
+		if pinnedCount >= int64(constants.MaxPinnedMessagesPerGroup) {
+			return errors.New(errors.CodeValidation, "Maximum pinned messages limit reached", 400)
+		}
+	}
+
+	// Get message to verify it belongs to this chat
+	message, err := uc.messageRepo.GetByID(ctx, messageID)
+	if err != nil || message == nil {
+		return errors.ErrMessageNotFound
+	}
+	if message.ChatID != chatID {
+		return errors.ErrMessageNotFound
+	}
+
+	// Pin the message
+	return uc.messageRepo.PinMessage(ctx, messageID, userID)
+}
+
+// UnpinMessage unpins a message in a chat
+func (uc *chatUseCase) UnpinMessage(ctx context.Context, userID, chatID, messageID primitive.ObjectID) error {
+	// Verify user is a member of this chat
+	member, err := uc.chatMemberRepo.GetByChatAndUser(ctx, chatID, userID)
+	if err != nil || member == nil {
+		return errors.ErrChatNotFound
+	}
+
+	// Get chat to check if it's a group chat
+	chat, err := uc.chatRepo.GetByID(ctx, chatID)
+	if err != nil || chat == nil {
+		return errors.ErrChatNotFound
+	}
+
+	// For group chats, check if user has permission to unpin
+	if chat.Type == entity.ChatTypeGroup && chat.GroupID != nil {
+		groupMember, err := uc.groupMemberRepo.GetByGroupAndUser(ctx, *chat.GroupID, userID)
+		if err != nil || groupMember == nil {
+			return errors.ErrNotGroupMember
+		}
+		// Only admins/creators can unpin messages in groups
+		if !groupMember.IsAdmin() {
+			return errors.New(errors.CodeForbidden, "Only admins can unpin messages", 403)
+		}
+	}
+
+	// Get message to verify it belongs to this chat
+	message, err := uc.messageRepo.GetByID(ctx, messageID)
+	if err != nil || message == nil {
+		return errors.ErrMessageNotFound
+	}
+	if message.ChatID != chatID {
+		return errors.ErrMessageNotFound
+	}
+
+	// Unpin the message
+	return uc.messageRepo.UnpinMessage(ctx, messageID)
+}
+
+// GetPinnedMessages returns all pinned messages in a chat
+func (uc *chatUseCase) GetPinnedMessages(ctx context.Context, userID, chatID primitive.ObjectID) ([]*MessageOutput, error) {
+	// Verify user is a member of this chat
+	member, err := uc.chatMemberRepo.GetByChatAndUser(ctx, chatID, userID)
+	if err != nil || member == nil {
+		return nil, errors.ErrChatNotFound
+	}
+
+	// Get pinned messages
+	messages, err := uc.messageRepo.GetPinnedMessages(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Convert to output
+	outputs := make([]*MessageOutput, 0, len(messages))
+	for _, m := range messages {
+		output := uc.messageToOutput(m)
+
+		// Add sender info
+		sender, err := uc.userRepo.GetByID(ctx, m.SenderID)
+		if err == nil && sender != nil {
+			output.SenderName = sender.DisplayName
+			output.SenderAvatar = sender.ProfilePictureURL
+		}
+
+		outputs = append(outputs, output)
+	}
+
+	return outputs, nil
 }

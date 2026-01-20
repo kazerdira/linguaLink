@@ -57,6 +57,22 @@ class ApiEndpoints {
   @Deprecated('Use discoverGroups instead')
   static const String searchGroups = '/groups/discover';
 
+  // Group Polls
+  static String groupPolls(String groupId) => '/groups/$groupId/polls';
+  static String groupPoll(String groupId, String pollId) =>
+      '/groups/$groupId/polls/$pollId';
+  static String votePoll(String groupId, String pollId) =>
+      '/groups/$groupId/polls/$pollId/vote';
+  static String closePoll(String groupId, String pollId) =>
+      '/groups/$groupId/polls/$pollId/close';
+
+  // Group Events
+  static String groupEvents(String groupId) => '/groups/$groupId/events';
+  static String groupEvent(String groupId, String eventId) =>
+      '/groups/$groupId/events/$eventId';
+  static String rsvpEvent(String groupId, String eventId) =>
+      '/groups/$groupId/events/$eventId/rsvp';
+
   // Chat
   static const String myChats = '/chats';
   static String chat(String chatId) => '/chats/$chatId';
@@ -79,6 +95,13 @@ class ApiEndpoints {
       '/chats/$chatId/messages/$messageId/react';
   static String removeReaction(String chatId, String messageId) =>
       '/chats/$chatId/messages/$messageId/react';
+
+  // Pinned Messages
+  static String pinnedMessages(String chatId) => '/chats/$chatId/pinned';
+  static String pinMessage(String chatId, String messageId) =>
+      '/chats/$chatId/messages/$messageId/pin';
+  static String unpinMessage(String chatId, String messageId) =>
+      '/chats/$chatId/messages/$messageId/pin';
 
   // Legacy endpoints (for backward compatibility)
   static String markAsRead(String chatId) => '/chats/$chatId/read';

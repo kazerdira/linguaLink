@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../core/network/api_client.dart';
 import '../../domain/entities/group.dart';
 import '../../domain/repositories/i_group_repository.dart';
@@ -12,6 +13,7 @@ class GroupRepository implements IGroupRepository {
   @override
   Future<Group> createGroup({
     required String name,
+    required String handle,
     required String languageCode,
     required String category,
     String? description,
@@ -23,6 +25,7 @@ class GroupRepository implements IGroupRepository {
   }) async {
     final data = await _apiClient.createGroup(
       name: name,
+      handle: handle,
       languageCode: languageCode,
       category: category,
       description: description,
@@ -32,7 +35,14 @@ class GroupRepository implements IGroupRepository {
       joinApproval: joinApproval,
       maxMembers: maxMembers,
     );
-    return GroupModel.fromJson(data['group']);
+    debugPrint('🔵 createGroup response: $data');
+    final groupData = data['group'] as Map<String, dynamic>?;
+    if (groupData == null) {
+      debugPrint('🔴 group data is null! Full response: $data');
+      throw Exception('Invalid response: missing group data');
+    }
+    debugPrint('🟢 groupData: $groupData');
+    return GroupModel.fromJson(groupData);
   }
 
   @override

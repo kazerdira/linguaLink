@@ -33,6 +33,7 @@ enum GroupRole {
 class Group extends Equatable {
   final String id;
   final String name;
+  final String? handle; // Unique identifier like @mySpanishGrammar
   final String? description;
   final String languageCode;
   final String category;
@@ -56,6 +57,7 @@ class Group extends Equatable {
   const Group({
     required this.id,
     required this.name,
+    this.handle,
     this.description,
     required this.languageCode,
     required this.category,
@@ -78,6 +80,7 @@ class Group extends Equatable {
   Group copyWith({
     String? id,
     String? name,
+    String? handle,
     String? description,
     String? languageCode,
     String? category,
@@ -99,6 +102,7 @@ class Group extends Equatable {
     return Group(
       id: id ?? this.id,
       name: name ?? this.name,
+      handle: handle ?? this.handle,
       description: description ?? this.description,
       languageCode: languageCode ?? this.languageCode,
       category: category ?? this.category,
@@ -137,6 +141,7 @@ class Group extends Equatable {
   List<Object?> get props => [
         id,
         name,
+        handle,
         description,
         languageCode,
         category,

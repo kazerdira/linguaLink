@@ -17,7 +17,7 @@ type ChatRepository interface {
 	GetByGroupID(ctx context.Context, groupID primitive.ObjectID) (*entity.Chat, error)
 	GetUserChats(ctx context.Context, userID primitive.ObjectID, limit, offset int) ([]*entity.Chat, error)
 	Update(ctx context.Context, chat *entity.Chat) error
-	UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, isEdited bool) error
+	UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, msgType entity.MessageType, pollID, eventID *primitive.ObjectID, isEdited bool) error
 	Delete(ctx context.Context, id primitive.ObjectID) error
 
 	// Check if one-on-one chat exists between two users
@@ -63,6 +63,12 @@ type MessageRepository interface {
 	UpdateContent(ctx context.Context, id primitive.ObjectID, content string, editCount int) error
 	AddReaction(ctx context.Context, messageID, userID primitive.ObjectID, emoji string) error
 	RemoveReaction(ctx context.Context, messageID, userID primitive.ObjectID) error
+
+	// Pin/Unpin
+	PinMessage(ctx context.Context, messageID, pinnedBy primitive.ObjectID) error
+	UnpinMessage(ctx context.Context, messageID primitive.ObjectID) error
+	GetPinnedMessages(ctx context.Context, chatID primitive.ObjectID) ([]*entity.Message, error)
+	CountPinnedMessages(ctx context.Context, chatID primitive.ObjectID) (int64, error)
 
 	// Delete
 	SoftDelete(ctx context.Context, id primitive.ObjectID) error

@@ -20,6 +20,10 @@ type Repositories struct {
 	Groups             repository.GroupRepository
 	GroupMembers       repository.GroupMemberRepository
 	GroupJoinRequests  repository.GroupJoinRequestRepository
+	GroupPolls         repository.GroupPollRepository
+	PollVotes          repository.PollVoteRepository
+	GroupEvents        repository.GroupEventRepository
+	EventRSVPs         repository.EventRSVPRepository
 	Auth               repository.AuthRepository
 	Notifications      repository.NotificationRepository
 	DeviceTokens       repository.DeviceTokenRepository
@@ -41,6 +45,10 @@ func NewRepositories(db *mongo.Database) *Repositories {
 		Groups:             NewGroupRepository(db),
 		GroupMembers:       NewGroupMemberRepository(db),
 		GroupJoinRequests:  NewGroupJoinRequestRepository(db),
+		GroupPolls:         NewGroupPollRepository(db),
+		PollVotes:          NewPollVoteRepository(db),
+		GroupEvents:        NewGroupEventRepository(db),
+		EventRSVPs:         NewEventRSVPRepository(db),
 		Auth:               NewAuthRepository(db),
 		Notifications:      NewNotificationRepository(db),
 		DeviceTokens:       NewDeviceTokenRepository(db),

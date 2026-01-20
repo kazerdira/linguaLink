@@ -42,6 +42,7 @@ class DiscoverGroups extends GroupEvent {
 /// Create a new group
 class CreateGroup extends GroupEvent {
   final String name;
+  final String handle; // Unique identifier like @mySpanishGrammar
   final String languageCode;
   final String category;
   final String? description;
@@ -53,6 +54,7 @@ class CreateGroup extends GroupEvent {
 
   const CreateGroup({
     required this.name,
+    required this.handle,
     required this.languageCode,
     required this.category,
     this.description,
@@ -66,6 +68,7 @@ class CreateGroup extends GroupEvent {
   @override
   List<Object?> get props => [
         name,
+        handle,
         languageCode,
         category,
         description,

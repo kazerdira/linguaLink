@@ -140,6 +140,11 @@ func SetupRoutes(router *gin.Engine, services *Services, wsHub *websocket.Hub, c
 				chats.DELETE("/:id/messages/:message_id", DeleteMessageHandler(services))
 				chats.POST("/:id/messages/:message_id/react", ReactToMessageHandler(services))
 				chats.DELETE("/:id/messages/:message_id/react", RemoveReactionHandler(services))
+				chats.POST("/:id/messages/:message_id/pin", PinMessageHandler(services))
+				chats.DELETE("/:id/messages/:message_id/pin", UnpinMessageHandler(services))
+
+				// Pinned messages
+				chats.GET("/:id/pinned", GetPinnedMessagesHandler(services))
 			}
 
 			// Groups
@@ -147,6 +152,7 @@ func SetupRoutes(router *gin.Engine, services *Services, wsHub *websocket.Hub, c
 			{
 				groups.GET("", GetUserGroupsHandler(services))
 				groups.GET("/discover", DiscoverGroupsHandler(services))
+				groups.GET("/search", SearchGroupsHandler(services))
 				groups.POST("", CreateGroupHandler(services))
 				groups.POST("/join-by-code", JoinGroupByCodeHandler(services))
 				groups.GET("/:id", GetGroupHandler(services))
@@ -160,13 +166,18 @@ func SetupRoutes(router *gin.Engine, services *Services, wsHub *websocket.Hub, c
 				groups.PUT("/:id/members/:user_id/role", UpdateMemberRoleHandler(services))
 
 				// Polls
+				groups.GET("/:id/polls", GetPollsHandler(services))
 				groups.POST("/:id/polls", CreatePollHandler(services))
-				groups.POST("/:id/polls/:poll_id/vote", VotePollHandler(services))
-				groups.POST("/:id/polls/:poll_id/close", ClosePollHandler(services))
+				groups.GET("/:id/polls/:pollId", GetPollHandler(services))
+				groups.POST("/:id/polls/:pollId/vote", VotePollHandler(services))
+				groups.POST("/:id/polls/:pollId/close", ClosePollHandler(services))
 
 				// Events
+				groups.GET("/:id/events", GetEventsHandler(services))
 				groups.POST("/:id/events", CreateEventHandler(services))
-				groups.POST("/:id/events/:event_id/rsvp", RSVPEventHandler(services))
+				groups.GET("/:id/events/:eventId", GetEventHandler(services))
+				groups.POST("/:id/events/:eventId/rsvp", RSVPEventHandler(services))
+				groups.DELETE("/:id/events/:eventId", DeleteEventHandler(services))
 			}
 
 			// Notifications

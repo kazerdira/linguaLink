@@ -149,6 +149,19 @@ abstract class IChatRepository {
   Future<void> removeReaction(String chatId, String messageId);
 
   // ========================
+  // Pinned Message Operations
+  // ========================
+
+  /// Get pinned messages for a chat
+  Future<List<Message>> getPinnedMessages(String chatId);
+
+  /// Pin a message (group admin only)
+  Future<void> pinMessage(String chatId, String messageId);
+
+  /// Unpin a message (group admin only)
+  Future<void> unpinMessage(String chatId, String messageId);
+
+  // ========================
   // Real-time Operations
   // ========================
 

@@ -2,6 +2,7 @@ package mongodb
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/lingualink/backend/internal/domain/entity"
@@ -32,6 +33,15 @@ func (r *groupRepository) Create(ctx context.Context, group *entity.Group) error
 func (r *groupRepository) GetByID(ctx context.Context, id primitive.ObjectID) (*entity.Group, error) {
 	var group entity.Group
 	err := r.collection.FindOne(ctx, bson.M{"_id": id}).Decode(&group)
+	if err == mongo.ErrNoDocuments {
+		return nil, nil
+	}
+	return &group, err
+}
+
+func (r *groupRepository) GetByHandle(ctx context.Context, handle string) (*entity.Group, error) {
+	var group entity.Group
+	err := r.collection.FindOne(ctx, bson.M{"handle": handle}).Decode(&group)
 	if err == mongo.ErrNoDocuments {
 		return nil, nil
 	}
@@ -78,10 +88,11 @@ func (r *groupRepository) SearchGroups(ctx context.Context, query string, limit,
 		"is_public": true,
 		"$or": []bson.M{
 			{"name": bson.M{"$regex": query, "$options": "i"}},
+			{"handle": bson.M{"$regex": query, "$options": "i"}},
 			{"description": bson.M{"$regex": query, "$options": "i"}},
 		},
 	}
-	opts := options.Find().SetSkip(int64(offset)).SetLimit(int64(limit))
+	opts := options.Find().SetSkip(int64(offset)).SetLimit(int64(limit)).SetSort(bson.M{"member_count": -1})
 	cursor, err := r.collection.Find(ctx, filter, opts)
 	if err != nil {
 		return nil, err
@@ -152,10 +163,19 @@ func (r *groupMemberRepository) GetByID(ctx context.Context, id primitive.Object
 }
 
 func (r *groupMemberRepository) GetByGroupAndUser(ctx context.Context, groupID, userID primitive.ObjectID) (*entity.GroupMember, error) {
+	println("🔍 DB GetByGroupAndUser: groupID=", groupID.Hex(), "userID=", userID.Hex())
 	var member entity.GroupMember
-	err := r.collection.FindOne(ctx, bson.M{"group_id": groupID, "user_id": userID}).Decode(&member)
+	filter := bson.M{"group_id": groupID, "user_id": userID}
+	println("🔍 DB Query filter:", fmt.Sprintf("%+v", filter))
+	err := r.collection.FindOne(ctx, filter).Decode(&member)
 	if err == mongo.ErrNoDocuments {
+		println("❌ DB GetByGroupAndUser: No documents found")
 		return nil, nil
+	}
+	if err != nil {
+		println("❌ DB GetByGroupAndUser: Error:", err.Error())
+	} else {
+		println("✅ DB GetByGroupAndUser: Found member with ID:", member.ID.Hex())
 	}
 	return &member, err
 }

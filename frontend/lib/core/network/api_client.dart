@@ -3,6 +3,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'api_exception.dart';
 import 'api_endpoints.dart';
+import '../../domain/entities/message.dart';
+import '../../data/models/chat_model.dart';
 
 class ApiClient {
   late final Dio _dio;
@@ -582,6 +584,7 @@ class ApiClient {
   /// Create a new group
   Future<Map<String, dynamic>> createGroup({
     required String name,
+    required String handle,
     String? description,
     required String languageCode,
     required String category,
@@ -594,6 +597,7 @@ class ApiClient {
     try {
       final data = <String, dynamic>{
         'name': name,
+        'handle': handle,
         'language_code': languageCode,
         'category': category,
         'is_public': isPublic,
@@ -792,6 +796,214 @@ class ApiClient {
   }
 
   // ============================================================================
+  // GROUP POLLS
+  // ============================================================================
+
+  /// Create a poll in a group
+  Future<Map<String, dynamic>> createPoll(
+    String groupId, {
+    required String question,
+    required List<String> options,
+    bool allowMultipleAnswers = false,
+    bool isAnonymous = false,
+    DateTime? closesAt,
+  }) async {
+    try {
+      final data = <String, dynamic>{
+        'question': question,
+        'options': options,
+        'allow_multiple_answers': allowMultipleAnswers,
+        'is_anonymous': isAnonymous,
+      };
+      if (closesAt != null) {
+        // Convert closesAt to duration_hours for backend
+        final hoursUntilClose = closesAt.difference(DateTime.now()).inHours;
+        if (hoursUntilClose > 0) {
+          data['duration_hours'] = hoursUntilClose;
+        }
+      }
+
+      debugPrint('🗳️ createPoll: groupId=$groupId, data=$data');
+
+      final response = await _dio.post(
+        ApiEndpoints.groupPolls(groupId),
+        data: data,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      debugPrint('❌ createPoll error: ${e.response?.data}');
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Get polls in a group
+  Future<Map<String, dynamic>> getGroupPolls(
+    String groupId, {
+    int limit = 20,
+    int offset = 0,
+    String? status, // 'active', 'closed', or null for all
+  }) async {
+    try {
+      final queryParams = <String, dynamic>{
+        'limit': limit,
+        'offset': offset,
+      };
+      if (status != null) queryParams['status'] = status;
+
+      final response = await _dio.get(
+        ApiEndpoints.groupPolls(groupId),
+        queryParameters: queryParams,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Get a specific poll
+  Future<Map<String, dynamic>> getPoll(String groupId, String pollId) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.groupPoll(groupId, pollId),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Vote on a poll
+  Future<Map<String, dynamic>> votePoll(
+    String groupId,
+    String pollId, {
+    required List<int> optionIndices,
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.votePoll(groupId, pollId),
+        data: {'option_indices': optionIndices},
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Close a poll (creator/admin only)
+  Future<Map<String, dynamic>> closePoll(
+    String groupId,
+    String pollId,
+  ) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.closePoll(groupId, pollId),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  // ============================================================================
+  // GROUP EVENTS
+  // ============================================================================
+
+  /// Create an event in a group
+  Future<Map<String, dynamic>> createEvent(
+    String groupId, {
+    required String title,
+    String? description,
+    required DateTime startsAt,
+    DateTime? endsAt,
+    String? location,
+    int? maxAttendees,
+  }) async {
+    try {
+      final data = <String, dynamic>{
+        'title': title,
+        'starts_at': startsAt.toIso8601String(),
+      };
+      if (description != null) data['description'] = description;
+      if (endsAt != null) data['ends_at'] = endsAt.toIso8601String();
+      if (location != null) data['location'] = location;
+      if (maxAttendees != null) data['max_attendees'] = maxAttendees;
+
+      final response = await _dio.post(
+        ApiEndpoints.groupEvents(groupId),
+        data: data,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Get events in a group
+  Future<Map<String, dynamic>> getGroupEvents(
+    String groupId, {
+    int limit = 20,
+    int offset = 0,
+    bool? upcoming, // true for future events only
+  }) async {
+    try {
+      final queryParams = <String, dynamic>{
+        'limit': limit,
+        'offset': offset,
+      };
+      if (upcoming == true) queryParams['upcoming'] = 'true';
+
+      final response = await _dio.get(
+        ApiEndpoints.groupEvents(groupId),
+        queryParameters: queryParams,
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Get a specific event
+  Future<Map<String, dynamic>> getEvent(
+    String groupId,
+    String eventId,
+  ) async {
+    try {
+      final response = await _dio.get(
+        ApiEndpoints.groupEvent(groupId, eventId),
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// RSVP to an event
+  Future<Map<String, dynamic>> rsvpEvent(
+    String groupId,
+    String eventId, {
+    required String status, // 'going', 'maybe', 'not_going'
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.rsvpEvent(groupId, eventId),
+        data: {'status': status},
+      );
+      return response.data;
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Delete an event (creator/admin only)
+  Future<void> deleteEvent(String groupId, String eventId) async {
+    try {
+      await _dio.delete(ApiEndpoints.groupEvent(groupId, eventId));
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  // ============================================================================
   // CHAT
   // ============================================================================
 
@@ -979,6 +1191,45 @@ class ApiClient {
   Future<void> unpinChat({required String chatId}) async {
     try {
       await _dio.put(ApiEndpoints.unpinChat(chatId));
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  // ============================================================================
+  // PINNED MESSAGES
+  // ============================================================================
+
+  /// Get pinned messages in a chat
+  Future<List<Message>> getPinnedMessages(String chatId) async {
+    try {
+      final response = await _dio.get(ApiEndpoints.pinnedMessages(chatId));
+      final messagesData = response.data['messages'] as List? ?? [];
+      return messagesData.map((m) => MessageModel.fromJson(m)).toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Pin a message in a chat
+  Future<void> pinMessage({
+    required String chatId,
+    required String messageId,
+  }) async {
+    try {
+      await _dio.post(ApiEndpoints.pinMessage(chatId, messageId));
+    } on DioException catch (e) {
+      throw ApiException.fromDioError(e);
+    }
+  }
+
+  /// Unpin a message in a chat
+  Future<void> unpinMessage({
+    required String chatId,
+    required String messageId,
+  }) async {
+    try {
+      await _dio.delete(ApiEndpoints.unpinMessage(chatId, messageId));
     } on DioException catch (e) {
       throw ApiException.fromDioError(e);
     }

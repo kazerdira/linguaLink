@@ -144,6 +144,15 @@ class MessageBubble extends StatelessWidget {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // Pin indicator
+                        if (message.isPinned) ...[
+                          Icon(
+                            Icons.push_pin_rounded,
+                            size: 12,
+                            color: AppColors.primary.withOpacity(0.8),
+                          ),
+                          const SizedBox(width: 4),
+                        ],
                         Text(
                           time,
                           style: TextStyle(

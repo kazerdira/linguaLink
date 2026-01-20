@@ -155,17 +155,30 @@ func (r *chatRepository) Update(ctx context.Context, chat *entity.Chat) error {
 	return err
 }
 
-func (r *chatRepository) UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, isEdited bool) error {
+func (r *chatRepository) UpdateLastMessage(ctx context.Context, chatID, messageID primitive.ObjectID, preview string, msgType entity.MessageType, pollID, eventID *primitive.ObjectID, isEdited bool) error {
 	now := time.Now()
-	update := bson.M{
-		"$set": bson.M{
-			"last_message_id":        messageID,
-			"last_message_at":        now,
-			"last_message_text":      preview,
-			"last_message_is_edited": isEdited,
-			"updated_at":             now,
-		},
+	setFields := bson.M{
+		"last_message_id":        messageID,
+		"last_message_at":        now,
+		"last_message_text":      preview,
+		"last_message_type":      msgType,
+		"last_message_is_edited": isEdited,
+		"updated_at":             now,
 	}
+
+	// Add poll/event IDs if present
+	if pollID != nil {
+		setFields["last_message_poll_id"] = pollID
+	} else {
+		setFields["last_message_poll_id"] = nil
+	}
+	if eventID != nil {
+		setFields["last_message_event_id"] = eventID
+	} else {
+		setFields["last_message_event_id"] = nil
+	}
+
+	update := bson.M{"$set": setFields}
 	_, err := r.collection.UpdateOne(ctx, bson.M{"_id": chatID}, update)
 	return err
 }
@@ -477,6 +490,60 @@ func (r *messageRepository) RemoveReaction(ctx context.Context, messageID, userI
 		bson.M{"$pull": bson.M{"reactions": bson.M{"user_id": userID}}},
 	)
 	return err
+}
+
+func (r *messageRepository) PinMessage(ctx context.Context, messageID, pinnedBy primitive.ObjectID) error {
+	now := time.Now()
+	_, err := r.collection.UpdateOne(ctx,
+		bson.M{"_id": messageID},
+		bson.M{"$set": bson.M{
+			"is_pinned":  true,
+			"pinned_at":  now,
+			"pinned_by":  pinnedBy,
+			"updated_at": now,
+		}},
+	)
+	return err
+}
+
+func (r *messageRepository) UnpinMessage(ctx context.Context, messageID primitive.ObjectID) error {
+	now := time.Now()
+	_, err := r.collection.UpdateOne(ctx,
+		bson.M{"_id": messageID},
+		bson.M{
+			"$set":   bson.M{"is_pinned": false, "updated_at": now},
+			"$unset": bson.M{"pinned_at": "", "pinned_by": ""},
+		},
+	)
+	return err
+}
+
+func (r *messageRepository) GetPinnedMessages(ctx context.Context, chatID primitive.ObjectID) ([]*entity.Message, error) {
+	filter := bson.M{
+		"chat_id":    chatID,
+		"is_pinned":  true,
+		"deleted_at": nil,
+	}
+	opts := options.Find().SetSort(bson.D{{Key: "pinned_at", Value: -1}})
+	cursor, err := r.collection.Find(ctx, filter, opts)
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(ctx)
+
+	var messages []*entity.Message
+	if err = cursor.All(ctx, &messages); err != nil {
+		return nil, err
+	}
+	return messages, nil
+}
+
+func (r *messageRepository) CountPinnedMessages(ctx context.Context, chatID primitive.ObjectID) (int64, error) {
+	return r.collection.CountDocuments(ctx, bson.M{
+		"chat_id":    chatID,
+		"is_pinned":  true,
+		"deleted_at": nil,
+	})
 }
 
 func (r *messageRepository) SoftDelete(ctx context.Context, id primitive.ObjectID) error {

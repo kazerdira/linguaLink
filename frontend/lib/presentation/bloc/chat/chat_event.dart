@@ -225,6 +225,48 @@ class ChatMessageDeletedRemote extends ChatEvent {
 }
 
 // ============================================================================
+// Pinned Message Events
+// ============================================================================
+
+/// Pin a message (group admin only)
+class PinMessage extends ChatEvent {
+  final String chatId;
+  final String messageId;
+
+  const PinMessage({
+    required this.chatId,
+    required this.messageId,
+  });
+
+  @override
+  List<Object?> get props => [chatId, messageId];
+}
+
+/// Unpin a message (group admin only)
+class UnpinMessage extends ChatEvent {
+  final String chatId;
+  final String messageId;
+
+  const UnpinMessage({
+    required this.chatId,
+    required this.messageId,
+  });
+
+  @override
+  List<Object?> get props => [chatId, messageId];
+}
+
+/// Load pinned messages for a chat
+class LoadPinnedMessages extends ChatEvent {
+  final String chatId;
+
+  const LoadPinnedMessages({required this.chatId});
+
+  @override
+  List<Object?> get props => [chatId];
+}
+
+// ============================================================================
 // Typing Events
 // ============================================================================
 

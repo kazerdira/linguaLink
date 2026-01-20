@@ -4,6 +4,7 @@ abstract class IGroupRepository {
   /// Create a new group
   Future<Group> createGroup({
     required String name,
+    required String handle,
     required String languageCode,
     required String category,
     String? description,

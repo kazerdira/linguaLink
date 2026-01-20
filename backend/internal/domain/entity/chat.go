@@ -24,6 +24,9 @@ type Chat struct {
 	LastMessageID       *primitive.ObjectID  `bson:"last_message_id,omitempty" json:"last_message_id,omitempty"`
 	LastMessageAt       *time.Time           `bson:"last_message_at,omitempty" json:"last_message_at,omitempty"`
 	LastMessageText     string               `bson:"last_message_text,omitempty" json:"last_message_text,omitempty"` // Preview
+	LastMessageType     MessageType          `bson:"last_message_type,omitempty" json:"last_message_type,omitempty"` // Type of last message
+	LastMessagePollID   *primitive.ObjectID  `bson:"last_message_poll_id,omitempty" json:"last_message_poll_id,omitempty"`
+	LastMessageEventID  *primitive.ObjectID  `bson:"last_message_event_id,omitempty" json:"last_message_event_id,omitempty"`
 	LastMessageIsEdited bool                 `bson:"last_message_is_edited" json:"last_message_is_edited"`
 	MessageCount        int64                `bson:"message_count" json:"message_count"`
 	CreatedAt           time.Time            `bson:"created_at" json:"created_at"`
@@ -108,7 +111,7 @@ func (c *Chat) GetOtherParticipant(userID primitive.ObjectID) *primitive.ObjectI
 }
 
 // UpdateLastMessage updates the last message info
-func (c *Chat) UpdateLastMessage(messageID primitive.ObjectID, messageText string) {
+func (c *Chat) UpdateLastMessage(messageID primitive.ObjectID, messageText string, messageType MessageType, pollID, eventID *primitive.ObjectID) {
 	now := time.Now()
 	c.LastMessageID = &messageID
 	c.LastMessageAt = &now
@@ -116,6 +119,9 @@ func (c *Chat) UpdateLastMessage(messageID primitive.ObjectID, messageText strin
 	if len(c.LastMessageText) > 100 {
 		c.LastMessageText = c.LastMessageText[:100] + "..."
 	}
+	c.LastMessageType = messageType
+	c.LastMessagePollID = pollID
+	c.LastMessageEventID = eventID
 	c.MessageCount++
 	c.UpdatedAt = now
 }

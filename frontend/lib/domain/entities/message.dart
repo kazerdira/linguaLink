@@ -9,7 +9,9 @@ enum MessageType {
   voice,
   file,
   location,
-  sticker;
+  sticker,
+  poll,
+  event;
 
   static MessageType fromString(String type) {
     switch (type) {
@@ -29,6 +31,10 @@ enum MessageType {
         return MessageType.location;
       case 'sticker':
         return MessageType.sticker;
+      case 'poll':
+        return MessageType.poll;
+      case 'event':
+        return MessageType.event;
       default:
         return MessageType.text;
     }
@@ -71,6 +77,8 @@ class Message extends Equatable {
   final String id;
   final String chatId;
   final String senderId;
+  final String? senderName; // For group chats
+  final String? senderAvatar; // For group chats
   final MessageType type;
   final String content;
   final MessageStatus status;
@@ -79,6 +87,8 @@ class Message extends Equatable {
   final DateTime? editedAt;
   final int editCount;
   final bool isForwarded;
+  final bool isPinned;
+  final DateTime? pinnedAt;
   final DateTime createdAt;
   final MessageMetadata? metadata;
 
@@ -86,6 +96,8 @@ class Message extends Equatable {
     required this.id,
     required this.chatId,
     required this.senderId,
+    this.senderName,
+    this.senderAvatar,
     required this.type,
     required this.content,
     this.status = MessageStatus.sent,
@@ -94,6 +106,8 @@ class Message extends Equatable {
     this.editedAt,
     this.editCount = 0,
     this.isForwarded = false,
+    this.isPinned = false,
+    this.pinnedAt,
     required this.createdAt,
     this.metadata,
   });
@@ -102,6 +116,8 @@ class Message extends Equatable {
     String? id,
     String? chatId,
     String? senderId,
+    String? senderName,
+    String? senderAvatar,
     MessageType? type,
     String? content,
     MessageStatus? status,
@@ -110,6 +126,8 @@ class Message extends Equatable {
     DateTime? editedAt,
     int? editCount,
     bool? isForwarded,
+    bool? isPinned,
+    DateTime? pinnedAt,
     DateTime? createdAt,
     MessageMetadata? metadata,
   }) {
@@ -117,6 +135,8 @@ class Message extends Equatable {
       id: id ?? this.id,
       chatId: chatId ?? this.chatId,
       senderId: senderId ?? this.senderId,
+      senderName: senderName ?? this.senderName,
+      senderAvatar: senderAvatar ?? this.senderAvatar,
       type: type ?? this.type,
       content: content ?? this.content,
       status: status ?? this.status,
@@ -125,6 +145,8 @@ class Message extends Equatable {
       editedAt: editedAt ?? this.editedAt,
       editCount: editCount ?? this.editCount,
       isForwarded: isForwarded ?? this.isForwarded,
+      isPinned: isPinned ?? this.isPinned,
+      pinnedAt: pinnedAt ?? this.pinnedAt,
       createdAt: createdAt ?? this.createdAt,
       metadata: metadata ?? this.metadata,
     );
@@ -151,6 +173,8 @@ class Message extends Equatable {
         id,
         chatId,
         senderId,
+        senderName,
+        senderAvatar,
         type,
         content,
         status,
@@ -159,6 +183,8 @@ class Message extends Equatable {
         editedAt,
         editCount,
         isForwarded,
+        isPinned,
+        pinnedAt,
         createdAt,
         metadata,
       ];
@@ -198,7 +224,7 @@ class MessagePreview extends Equatable {
   List<Object?> get props => [id, senderId, type, content];
 }
 
-/// Message metadata for media
+/// Message metadata for media and special message types
 class MessageMetadata extends Equatable {
   final String? url;
   final String? thumbnailUrl;
@@ -207,6 +233,8 @@ class MessageMetadata extends Equatable {
   final int? duration;
   final int? width;
   final int? height;
+  final String? pollId;
+  final String? eventId;
 
   const MessageMetadata({
     this.url,
@@ -216,6 +244,8 @@ class MessageMetadata extends Equatable {
     this.duration,
     this.width,
     this.height,
+    this.pollId,
+    this.eventId,
   });
 
   @override
@@ -227,5 +257,7 @@ class MessageMetadata extends Equatable {
         duration,
         width,
         height,
+        pollId,
+        eventId,
       ];
 }

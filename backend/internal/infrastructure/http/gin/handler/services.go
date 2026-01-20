@@ -54,6 +54,8 @@ func NewServices(repos *mongodb.Repositories, redisClient *redis.Client, wsHub *
 		repos.Users,
 		repos.Connections,
 		repos.BlockedUsers,
+		repos.Groups,
+		repos.GroupMembers,
 		wsHub,
 	)
 
@@ -62,10 +64,15 @@ func NewServices(repos *mongodb.Repositories, redisClient *redis.Client, wsHub *
 		repos.Groups,
 		repos.GroupMembers,
 		repos.GroupJoinRequests,
+		repos.GroupPolls,
+		repos.PollVotes,
+		repos.GroupEvents,
+		repos.EventRSVPs,
 		repos.Users,
 		repos.Connections,
 		repos.Chats,
 		repos.ChatMembers,
+		repos.Messages,
 	)
 
 	svc := &Services{

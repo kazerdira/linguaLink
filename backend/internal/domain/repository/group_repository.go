@@ -14,6 +14,7 @@ type GroupRepository interface {
 
 	// Read
 	GetByID(ctx context.Context, id primitive.ObjectID) (*entity.Group, error)
+	GetByHandle(ctx context.Context, handle string) (*entity.Group, error)
 	GetByInviteCode(ctx context.Context, code string) (*entity.Group, error)
 	GetByCreator(ctx context.Context, creatorID primitive.ObjectID, limit, offset int) ([]*entity.Group, error)
 	GetPublicGroups(ctx context.Context, langCode string, limit, offset int) ([]*entity.Group, error)

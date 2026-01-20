@@ -17,6 +17,7 @@ class CreateGroupScreen extends StatefulWidget {
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
+  final _handleController = TextEditingController();
   final _descriptionController = TextEditingController();
 
   String _selectedLanguage = 'en';
@@ -57,6 +58,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _handleController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
@@ -68,6 +70,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
 
     context.read<GroupBloc>().add(CreateGroup(
           name: _nameController.text.trim(),
+          handle: _handleController.text.trim().toLowerCase(),
           description: _descriptionController.text.trim().isEmpty
               ? null
               : _descriptionController.text.trim(),
@@ -265,6 +268,32 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
             }
             if (value.trim().length < 3) {
               return 'Name must be at least 3 characters';
+            }
+            return null;
+          },
+        ),
+        const SizedBox(height: 16),
+
+        // Handle Field
+        _buildGlassTextField(
+          controller: _handleController,
+          label: 'Unique Handle',
+          hint: 'e.g. my_spanish_group',
+          icon: Icons.alternate_email_rounded,
+          prefixText: '@',
+          validator: (value) {
+            if (value == null || value.trim().isEmpty) {
+              return 'Please enter a unique handle';
+            }
+            final handle = value.trim().toLowerCase();
+            if (handle.length < 3) {
+              return 'Handle must be at least 3 characters';
+            }
+            if (handle.length > 30) {
+              return 'Handle must be 30 characters or less';
+            }
+            if (!RegExp(r'^[a-z0-9_]+$').hasMatch(handle)) {
+              return 'Only lowercase letters, numbers, and underscores';
             }
             return null;
           },
@@ -481,6 +510,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     TextInputType? keyboardType,
     String? Function(String?)? validator,
     void Function(String)? onChanged,
+    String? prefixText,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -511,6 +541,12 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
               hintText: hint,
               hintStyle: TextStyle(color: Colors.white.withOpacity(0.3)),
               prefixIcon: Icon(icon, color: AppColors.primary, size: 20),
+              prefixText: prefixText,
+              prefixStyle: TextStyle(
+                color: AppColors.primary,
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
               border: InputBorder.none,
               contentPadding: const EdgeInsets.all(16),
             ),

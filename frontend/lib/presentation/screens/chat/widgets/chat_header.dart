@@ -16,6 +16,8 @@ class ChatHeader extends StatelessWidget {
   final VoidCallback onBackPressed;
   final VoidCallback onUserProfileTap;
   final VoidCallback onVideoCallTap;
+  final bool isGroupChat;
+  final int? memberCount;
 
   const ChatHeader({
     super.key,
@@ -27,10 +29,161 @@ class ChatHeader extends StatelessWidget {
     required this.onBackPressed,
     required this.onUserProfileTap,
     required this.onVideoCallTap,
+    this.isGroupChat = false,
+    this.memberCount,
   });
 
   @override
   Widget build(BuildContext context) {
+    // For group chats, use different layout
+    if (isGroupChat) {
+      return _buildGroupHeader(context);
+    }
+    return _buildDirectChatHeader(context);
+  }
+
+  Widget _buildGroupHeader(BuildContext context) {
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          color: Colors.black.withOpacity(0.2),
+          child: SafeArea(
+            bottom: false,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+              child: Row(
+                children: [
+                  // Back button
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: IconButton(
+                      onPressed: onBackPressed,
+                      icon: const Icon(
+                        Icons.arrow_back_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+
+                  // Group info
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: onUserProfileTap,
+                      child: Row(
+                        children: [
+                          // Group avatar with icon
+                          Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: AppColors.primaryGradient,
+                            ),
+                            child: Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: AppColors.darkCard,
+                              ),
+                              child: userAvatar.isNotEmpty
+                                  ? ClipOval(
+                                      child: Image.network(
+                                        userAvatar,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) =>
+                                            const Icon(Icons.group_rounded,
+                                                color: Colors.white70,
+                                                size: 24),
+                                      ),
+                                    )
+                                  : const Icon(Icons.group_rounded,
+                                      color: Colors.white70, size: 24),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  userName,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.people_rounded,
+                                      size: 14,
+                                      color: Colors.white.withOpacity(0.6),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      memberCount != null
+                                          ? '$memberCount members'
+                                          : 'Group chat',
+                                      style: TextStyle(
+                                        color: Colors.white.withOpacity(0.6),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // More options for group
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: PopupMenuButton<String>(
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        color: Colors.white70,
+                        size: 22,
+                      ),
+                      color: AppColors.darkCard,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      itemBuilder: (context) => [
+                        _buildMenuItem(Icons.search_rounded, 'Search in chat'),
+                        _buildMenuItem(
+                            Icons.info_outline_rounded, 'Group info'),
+                        _buildMenuItem(Icons.notifications_off_rounded, 'Mute'),
+                        _buildMenuItem(Icons.exit_to_app_rounded, 'Leave group',
+                            isDestructive: true),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDirectChatHeader(BuildContext context) {
     return ClipRect(
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),

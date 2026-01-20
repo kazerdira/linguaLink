@@ -1,0 +1,49 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+api.exe
+main.exe
+
+# Build/temp directories
+tmp/
+bin/
+build/
+
+# Test files
+*_test.go
+tests/
+testdata/
+
+# Environment files
+.env
+.env.*
+*.env
+config.yaml
+!config.yaml.example
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+build-errors.log
+
+# Air temp files
+tmp/
+
+# Dependencies (if vendoring)
+# vendor/
+
+# Coverage
+coverage.out
+coverage.html
